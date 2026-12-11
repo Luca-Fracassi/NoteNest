@@ -92,13 +92,28 @@ class CalendarSync(private val context: Context) {
             val resolver = context.contentResolver
             val existing = reminder.calendarEventId
             if (existing != null) {
-                val updated = resolver.update(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, existing), values, null, null)
-                if (updated > 0) return@runCatching existing
-                // The event was deleted from the calendar meanwhile: create it again.
+                when (calendarOf(existing)) {
+                    calendarId -> {
+                        val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, existing)
+                        if (resolver.update(uri, values, null, null) > 0) return@runCatching existing
+                    }
+                    // Android doesn't let an app move an event to another calendar: delete it there and create it again.
+                    null -> Unit // deleted from the calendar meanwhile: create it again
+                    else -> delete(existing)
+                }
             }
             resolver.insert(CalendarContract.Events.CONTENT_URI, values)?.let { ContentUris.parseId(it) }
         }.getOrNull()
     }
+
+    /** The calendar an event is in, or null if it no longer exists (or is being deleted). */
+    fun calendarOf(eventId: Long): Long? = runCatching {
+        context.contentResolver.query(
+            ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId),
+            arrayOf(CalendarContract.Events.CALENDAR_ID, CalendarContract.Events.DELETED),
+            null, null, null,
+        )?.use { c -> if (c.moveToFirst() && c.getInt(1) == 0) c.getLong(0) else null }
+    }.getOrNull()
 
     fun delete(eventId: Long) {
         if (!hasPermission()) return

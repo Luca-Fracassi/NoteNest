@@ -8,7 +8,9 @@ import com.notenest.app.model.RecurrenceCalc
 import com.notenest.app.model.filePaths
 import com.notenest.app.model.isBlank
 import com.notenest.app.reminder.ReminderScheduler
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 
 class NoteRepository(
     private val db: AppDatabase,
@@ -133,27 +135,47 @@ class NoteRepository(
         return id
     }
 
-    /** Adds / updates / removes the reminder's event in the device calendar, as it asks. */
-    private suspend fun syncCalendar(reminder: ReminderEntity) {
+    /**
+     * Moves the reminder events that are in another calendar into the chosen one (after the user changes
+     * calendar, and at start-up). Events deleted from the calendar by the user are not recreated here.
+     * Returns how many events were moved.
+     */
+    suspend fun moveCalendarEvents(): Int = withContext(Dispatchers.IO) {
+        val target = calendarId().takeIf { it >= 0 } ?: return@withContext 0
+        var moved = 0
+        for (r in reminderDao.getInCalendar()) {
+            val current = r.calendarEventId?.let(calendar::calendarOf) ?: continue
+            if (current != target && syncCalendarNow(r)) moved++
+        }
+        moved
+    }
+
+    /** Adds / updates / removes the reminder's event in the device calendar, as it asks. Returns true if it is there. */
+    private suspend fun syncCalendar(reminder: ReminderEntity): Boolean = withContext(Dispatchers.IO) {
+        syncCalendarNow(reminder)
+    }
+
+    private suspend fun syncCalendarNow(reminder: ReminderEntity): Boolean {
         val eventId = reminder.calendarEventId
         if (!reminder.inCalendar) {
             if (eventId != null) {
                 calendar.delete(eventId)
                 reminderDao.setCalendarEventId(reminder.id, null)
             }
-            return
+            return false
         }
-        val calendarId = calendarId().takeIf { it >= 0 } ?: return
+        val calendarId = calendarId().takeIf { it >= 0 } ?: return false
         val noteTitle = noteDao.get(reminder.noteId)?.title?.takeIf { it.isNotBlank() }
         val title = reminder.message?.takeIf { it.isNotBlank() } ?: noteTitle ?: "NoteNest"
         val description = "NoteNest" + (noteTitle?.let { " – $it" } ?: "")
         val newId = calendar.upsert(reminder, calendarId, title, description)
         if (newId != null && newId != eventId) reminderDao.setCalendarEventId(reminder.id, newId)
+        return newId != null
     }
 
     suspend fun deleteReminder(id: Long) {
         reminders.cancel(id)
-        reminderDao.get(id)?.calendarEventId?.let(calendar::delete)
+        reminderDao.get(id)?.calendarEventId?.let { withContext(Dispatchers.IO) { calendar.delete(it) } }
         reminderDao.delete(id)
     }
 

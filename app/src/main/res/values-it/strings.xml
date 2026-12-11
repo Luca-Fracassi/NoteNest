@@ -241,4 +241,10 @@
     <string name="calendar_none">Nessun calendario del telefono accetta nuovi eventi.</string>
     <string name="calendar_setting">Calendario per i promemoria</string>
     <string name="calendar_not_chosen">Non scelto</string>
+    <plurals name="calendar_events_moved">
+        <item quantity="one">%1$d evento spostato in %2$s</item>
+        <item quantity="many">%1$d eventi spostati in %2$s</item>
+        <item quantity="other">%1$d eventi spostati in %2$s</item>
+    </plurals>
+    <string name="calendar_change_hint">Il calendario vale per tutti i promemoria: gli eventi già creati vengono spostati lì.</string>
 </resources>

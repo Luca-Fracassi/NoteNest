@@ -88,6 +88,9 @@ interface ReminderDao {
     @Query("SELECT COUNT(*) FROM reminders WHERE noteId = :noteId")
     suspend fun countForNote(noteId: Long): Int
 
+    @Query("SELECT * FROM reminders WHERE inCalendar = 1")
+    suspend fun getInCalendar(): List<ReminderEntity>
+
     @Query("SELECT * FROM reminders WHERE nextAt IS NOT NULL")
     suspend fun getPending(): List<ReminderEntity>
 

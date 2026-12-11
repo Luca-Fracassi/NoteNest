@@ -3,6 +3,11 @@ package com.notenest.app.ui.note
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -63,8 +68,17 @@ fun VersionHistoryDialog(
     val shown = versions.filterNot { it.title == current.title && it.content == current.content }
     var preview by remember { mutableStateOf<NoteVersionEntity?>(null) }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+    // Edge to edge (always so on Android 15): the content keeps clear of the system bars and the keyboard itself.
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        Surface(
+            Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
             val selected = preview
             if (selected == null) {
                 Column(Modifier.fillMaxSize()) {

@@ -13,6 +13,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -318,8 +323,17 @@ fun ReminderEditor(
         calendarEventId = initial?.calendarEventId,
     )
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+    // Edge to edge (always so on Android 15): the content keeps clear of the system bars and the keyboard itself.
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        Surface(
+            Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
             Column(Modifier.fillMaxSize()) {
                 TopAppBar(
                     title = { Text(stringResource(if (initial == null) R.string.reminder_new else R.string.reminder_edit)) },
@@ -376,6 +390,11 @@ fun ReminderEditor(
                     }
                     if (inCalendar) {
                         TextButton(onClick = calendarAccess.choose) { Text(stringResource(R.string.calendar_change)) }
+                        Text(
+                            stringResource(R.string.calendar_change_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     if (calendarAccess.permissionDenied) {
                         Text(stringResource(R.string.calendar_permission_denied), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)

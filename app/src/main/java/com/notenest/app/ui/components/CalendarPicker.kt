@@ -1,5 +1,6 @@
 package com.notenest.app.ui.components
 
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -59,7 +60,8 @@ class CalendarAccess(
 
 @Composable
 fun rememberCalendarAccess(): CalendarAccess {
-    val container = (LocalContext.current.applicationContext as NoteNestApp).container
+    val context = LocalContext.current
+    val container = (context.applicationContext as NoteNestApp).container
     val sync = container.calendar
     val settings = container.settings
     val scope = rememberCoroutineScope()
@@ -101,6 +103,17 @@ fun rememberCalendarAccess(): CalendarAccess {
             selectedId = calendarId,
             onPick = { cal ->
                 settings.setCalendarId(cal.id)
+                // Events already created move to the chosen calendar.
+                container.appScope.launch {
+                    val moved = container.repository.moveCalendarEvents()
+                    if (moved > 0) withContext(Dispatchers.Main) {
+                        Toast.makeText(
+                            context,
+                            context.resources.getQuantityString(R.plurals.calendar_events_moved, moved, moved, cal.name),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
                 picking = false
                 onReady?.invoke()
                 onReady = null

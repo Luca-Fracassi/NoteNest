@@ -229,4 +229,42 @@ class DatabaseTest {
         assertNull("no event can be written without the permission", saved.calendarEventId)
         assertNotNull(saved.nextAt)
     }
+
+    @Test
+    fun changingTheCalendarMovesExistingEvents() = runBlocking {
+        shadowOf(context as android.app.Application).grantPermissions(*CalendarSync.PERMISSIONS)
+        val provider = org.robolectric.Robolectric.buildContentProvider(FakeCalendarProvider::class.java)
+            .create(android.provider.CalendarContract.AUTHORITY).get()
+        createVersion1 { }
+        val database = open()
+        val repo = repository(database)
+        val noteId = repo.createNote(null, "Dentista")
+
+        calendarId = 1L
+        val id = repo.saveReminder(
+            ReminderEntity(noteId = noteId, startAt = System.currentTimeMillis() + 3_600_000, message = "Controllo", inCalendar = true)
+        )
+        val firstEvent = database.reminderDao().get(id)!!.calendarEventId!!
+        assertEquals(1L, provider.events.getValue(firstEvent).getAsLong(android.provider.CalendarContract.Events.CALENDAR_ID))
+        assertEquals("Controllo", provider.events.getValue(firstEvent).getAsString(android.provider.CalendarContract.Events.TITLE))
+
+        // The user picks another calendar: the event leaves the old one and is created in the new one.
+        calendarId = 2L
+        assertEquals(1, repo.moveCalendarEvents())
+        val movedEvent = database.reminderDao().get(id)!!.calendarEventId!!
+        assertTrue(firstEvent != movedEvent)
+        assertTrue("the old event is gone", firstEvent !in provider.events)
+        assertEquals(2L, provider.events.getValue(movedEvent).getAsLong(android.provider.CalendarContract.Events.CALENDAR_ID))
+        assertEquals("nothing left to move", 0, repo.moveCalendarEvents())
+
+        // Saving again in the same calendar updates the event instead of duplicating it.
+        repo.saveReminder(database.reminderDao().get(id)!!.copy(message = "Controllo annuale"))
+        assertEquals(1, provider.events.size)
+        assertEquals("Controllo annuale", provider.events.getValue(movedEvent).getAsString(android.provider.CalendarContract.Events.TITLE))
+
+        // Turning the option off removes the event.
+        repo.saveReminder(database.reminderDao().get(id)!!.copy(inCalendar = false))
+        assertTrue(provider.events.isEmpty())
+        assertNull(database.reminderDao().get(id)!!.calendarEventId)
+    }
 }
