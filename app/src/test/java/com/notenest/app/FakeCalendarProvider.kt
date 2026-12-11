@@ -13,22 +13,32 @@ class FakeCalendarProvider : ContentProvider() {
     val events = mutableMapOf<Long, ContentValues>()
     private var nextId = 100L
 
+    /** Simulates a provider that doesn't answer queries for a single event. */
+    var singleEventQueriesFail = false
+
     override fun onCreate() = true
 
     private fun idOf(uri: Uri): Long? = uri.lastPathSegment?.toLongOrNull()
 
+    private fun row(id: Long, values: ContentValues, columns: Array<out String>): Array<Any?> =
+        columns.map { col -> if (col == CalendarContract.Events._ID) id else values.get(col) }.toTypedArray()
+
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor {
         val columns = projection ?: arrayOf(CalendarContract.Events._ID)
         val cursor = MatrixCursor(columns)
-        val id = idOf(uri) ?: return cursor
-        val row = events[id] ?: return cursor
-        cursor.addRow(columns.map { col ->
-            when (col) {
-                CalendarContract.Events.DELETED -> 0
-                CalendarContract.Events._ID -> id
-                else -> row.get(col)
-            }
-        }.toTypedArray())
+        val id = idOf(uri)
+        if (id != null) {
+            if (singleEventQueriesFail) throw IllegalArgumentException("not readable")
+            events[id]?.let { cursor.addRow(row(id, it, columns)) }
+            return cursor
+        }
+        // The only collection query the app makes: its own events (by package, or by description).
+        for ((eventId, v) in events) {
+            val description = v.getAsString(CalendarContract.Events.DESCRIPTION) ?: ""
+            val ours = v.getAsString(CalendarContract.Events.CUSTOM_APP_PACKAGE) == args?.getOrNull(0) ||
+                description == args?.getOrNull(1) || description.startsWith((args?.getOrNull(1) ?: "\u0000") + " – ")
+            if (ours) cursor.addRow(row(eventId, v, columns))
+        }
         return cursor
     }
 

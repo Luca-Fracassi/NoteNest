@@ -105,7 +105,8 @@ fun rememberCalendarAccess(): CalendarAccess {
                 settings.setCalendarId(cal.id)
                 // Events already created move to the chosen calendar.
                 container.appScope.launch {
-                    val moved = container.repository.moveCalendarEvents()
+                    val moved = container.repository.moveCalendarEvents(recreateMissing = true)
+                    container.repository.cleanUpCalendarEvents()
                     if (moved > 0) withContext(Dispatchers.Main) {
                         Toast.makeText(
                             context,

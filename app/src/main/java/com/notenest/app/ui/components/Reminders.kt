@@ -12,12 +12,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -83,8 +79,6 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -187,7 +181,8 @@ fun NoteRemindersDialog(
     val requestNotificationPermission = rememberNotificationPermissionRequest()
     val formatWhen = rememberWhenFormatter()
 
-    if (editor == null || !startedEmpty) {
+    // The list sheet is its own window: hidden while the editor (drawn in the app's window) is open.
+    if (editor == null) {
         ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             Text(
                 stringResource(R.string.reminders_title),
@@ -323,17 +318,8 @@ fun ReminderEditor(
         calendarEventId = initial?.calendarEventId,
     )
 
-    // Edge to edge (always so on Android 15): the content keeps clear of the system bars and the keyboard itself.
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        Surface(
-            Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
-            color = MaterialTheme.colorScheme.surface,
-        ) {
+    FullScreenPanel(onBack = onDismiss) {
+        Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 TopAppBar(
                     title = { Text(stringResource(if (initial == null) R.string.reminder_new else R.string.reminder_edit)) },

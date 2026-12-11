@@ -2,12 +2,8 @@ package com.notenest.app.ui.note
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -38,14 +34,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.notenest.app.R
 import com.notenest.app.data.NoteEntity
 import com.notenest.app.data.NoteVersionEntity
 import com.notenest.app.model.BlockCodec
 import com.notenest.app.model.FileBlock
 import com.notenest.app.model.previewText
+import com.notenest.app.ui.components.FullScreenPanel
 import com.notenest.app.util.rememberDateTimeFormatter
 import java.io.File
 
@@ -68,17 +63,8 @@ fun VersionHistoryDialog(
     val shown = versions.filterNot { it.title == current.title && it.content == current.content }
     var preview by remember { mutableStateOf<NoteVersionEntity?>(null) }
 
-    // Edge to edge (always so on Android 15): the content keeps clear of the system bars and the keyboard itself.
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        Surface(
-            Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
-            color = MaterialTheme.colorScheme.surface,
-        ) {
+    FullScreenPanel(onBack = onDismiss) {
+        Box(Modifier.fillMaxSize()) {
             val selected = preview
             if (selected == null) {
                 Column(Modifier.fillMaxSize()) {

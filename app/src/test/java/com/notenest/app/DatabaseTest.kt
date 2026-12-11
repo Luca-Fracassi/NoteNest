@@ -1,5 +1,6 @@
 package com.notenest.app
 
+import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
@@ -250,12 +251,12 @@ class DatabaseTest {
 
         // The user picks another calendar: the event leaves the old one and is created in the new one.
         calendarId = 2L
-        assertEquals(1, repo.moveCalendarEvents())
+        assertEquals(1, repo.moveCalendarEvents(recreateMissing = true))
         val movedEvent = database.reminderDao().get(id)!!.calendarEventId!!
         assertTrue(firstEvent != movedEvent)
         assertTrue("the old event is gone", firstEvent !in provider.events)
         assertEquals(2L, provider.events.getValue(movedEvent).getAsLong(android.provider.CalendarContract.Events.CALENDAR_ID))
-        assertEquals("nothing left to move", 0, repo.moveCalendarEvents())
+        assertEquals("nothing left to move", 0, repo.moveCalendarEvents(recreateMissing = false))
 
         // Saving again in the same calendar updates the event instead of duplicating it.
         repo.saveReminder(database.reminderDao().get(id)!!.copy(message = "Controllo annuale"))
@@ -267,4 +268,48 @@ class DatabaseTest {
         assertTrue(provider.events.isEmpty())
         assertNull(database.reminderDao().get(id)!!.calendarEventId)
     }
+
+    @Test
+    fun calendarChangesNeverLeaveDuplicates() = runBlocking {
+        shadowOf(context as android.app.Application).grantPermissions(*CalendarSync.PERMISSIONS)
+        val provider = org.robolectric.Robolectric.buildContentProvider(FakeCalendarProvider::class.java)
+            .create(android.provider.CalendarContract.AUTHORITY).get()
+        val events = provider.events
+        createVersion1 { }
+        val database = open()
+        val repo = repository(database)
+        val noteId = repo.createNote(null, "Dentista")
+        calendarId = 1L
+        val id = repo.saveReminder(ReminderEntity(noteId = noteId, startAt = System.currentTimeMillis() + 3_600_000, inCalendar = true))
+        val event = database.reminderDao().get(id)!!.calendarEventId!!
+        assertEquals(packageNameOf(), events.getValue(event).getAsString(android.provider.CalendarContract.Events.CUSTOM_APP_PACKAGE))
+
+        // Even when the provider doesn't say which calendar the event is in, changing calendar replaces it.
+        provider.singleEventQueriesFail = true
+        calendarId = 2L
+        repo.moveCalendarEvents(recreateMissing = true)
+        assertEquals("exactly one event", 1, events.size)
+        assertEquals(2L, events.values.single().getAsLong(android.provider.CalendarContract.Events.CALENDAR_ID))
+        provider.singleEventQueriesFail = false
+
+        // Leftovers of earlier versions (recognised by their description) are removed; other events are not.
+        val leftover = ContentValues().apply {
+            put(android.provider.CalendarContract.Events.CALENDAR_ID, 1L)
+            put(android.provider.CalendarContract.Events.DESCRIPTION, "NoteNest – Dentista")
+        }
+        val usersOwn = ContentValues().apply {
+            put(android.provider.CalendarContract.Events.CALENDAR_ID, 1L)
+            put(android.provider.CalendarContract.Events.DESCRIPTION, "Pranzo con Anna")
+        }
+        val resolver = context.contentResolver
+        resolver.insert(android.provider.CalendarContract.Events.CONTENT_URI, leftover)
+        resolver.insert(android.provider.CalendarContract.Events.CONTENT_URI, usersOwn)
+        assertEquals(1, repo.cleanUpCalendarEvents())
+        val descriptions = events.values.map { it.getAsString(android.provider.CalendarContract.Events.DESCRIPTION) }
+        assertEquals(2, events.size)
+        assertTrue("Pranzo con Anna" in descriptions)
+        assertTrue(database.reminderDao().get(id)!!.calendarEventId in events.keys)
+    }
+
+    private fun packageNameOf() = context.packageName
 }

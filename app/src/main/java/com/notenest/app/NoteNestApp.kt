@@ -27,8 +27,9 @@ class NoteNestApp : Application() {
             container.repository.cleanOrphanFiles()
             // Cheap safety net: makes sure every pending reminder has its alarm (e.g. after an update).
             container.repository.rescheduleAllReminders()
-            // Events left in a calendar that is no longer the chosen one move there.
-            container.repository.moveCalendarEvents()
+            // Events left in a calendar that is no longer the chosen one move there; leftovers are removed.
+            container.repository.moveCalendarEvents(recreateMissing = false)
+            container.repository.cleanUpCalendarEvents()
         }
     }
 }

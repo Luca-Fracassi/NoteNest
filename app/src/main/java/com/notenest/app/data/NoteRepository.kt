@@ -10,6 +10,8 @@ import com.notenest.app.model.isBlank
 import com.notenest.app.reminder.ReminderScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 class NoteRepository(
@@ -25,6 +27,9 @@ class NoteRepository(
     private val tagDao = db.tagDao()
     private val reminderDao = db.reminderDao()
     private val versionDao = db.noteVersionDao()
+
+    /** Calendar changes one at a time, so that two of them can't both create an event for the same reminder. */
+    private val calendarLock = Mutex()
 
     val folders: Flow<List<FolderEntity>> = folderDao.observeAll()
     val notes: Flow<List<NoteWithTags>> = noteDao.observeAllWithTags()
@@ -136,23 +141,49 @@ class NoteRepository(
     }
 
     /**
-     * Moves the reminder events that are in another calendar into the chosen one (after the user changes
-     * calendar, and at start-up). Events deleted from the calendar by the user are not recreated here.
-     * Returns how many events were moved.
+     * Brings the reminder events into the chosen calendar: those found in another calendar are moved
+     * (deleted there and created again). With [recreateMissing] (when the user picks a calendar), events
+     * that can't be found are created again too; at start-up they are left alone, so an event the user
+     * deleted in the calendar app doesn't come back. Returns how many events were moved or created.
      */
-    suspend fun moveCalendarEvents(): Int = withContext(Dispatchers.IO) {
-        val target = calendarId().takeIf { it >= 0 } ?: return@withContext 0
-        var moved = 0
-        for (r in reminderDao.getInCalendar()) {
-            val current = r.calendarEventId?.let(calendar::calendarOf) ?: continue
-            if (current != target && syncCalendarNow(r)) moved++
+    suspend fun moveCalendarEvents(recreateMissing: Boolean): Int = calendarLock.withLock {
+        withContext(Dispatchers.IO) {
+            val target = calendarId().takeIf { it >= 0 } ?: return@withContext 0
+            var moved = 0
+            for (r in reminderDao.getInCalendar()) {
+                val current = r.calendarEventId?.let(calendar::calendarOf)
+                val needed = when (current) {
+                    target -> false
+                    null -> recreateMissing
+                    else -> true
+                }
+                if (needed && syncCalendarNow(r)) moved++
+            }
+            moved
         }
-        moved
+    }
+
+    /**
+     * Deletes the NoteNest events that no reminder uses any more (leftovers of a calendar change, of a
+     * reminder deleted while the calendar permission was off...). Returns how many were deleted.
+     */
+    suspend fun cleanUpCalendarEvents(): Int = calendarLock.withLock {
+        withContext(Dispatchers.IO) {
+            val used = reminderDao.getInCalendar().mapNotNull { it.calendarEventId }.toSet()
+            var deleted = 0
+            for (event in calendar.appEvents()) {
+                if (event.id !in used) {
+                    calendar.delete(event.id)
+                    deleted++
+                }
+            }
+            deleted
+        }
     }
 
     /** Adds / updates / removes the reminder's event in the device calendar, as it asks. Returns true if it is there. */
-    private suspend fun syncCalendar(reminder: ReminderEntity): Boolean = withContext(Dispatchers.IO) {
-        syncCalendarNow(reminder)
+    private suspend fun syncCalendar(reminder: ReminderEntity): Boolean = calendarLock.withLock {
+        withContext(Dispatchers.IO) { syncCalendarNow(reminder) }
     }
 
     private suspend fun syncCalendarNow(reminder: ReminderEntity): Boolean {
@@ -167,7 +198,7 @@ class NoteRepository(
         val calendarId = calendarId().takeIf { it >= 0 } ?: return false
         val noteTitle = noteDao.get(reminder.noteId)?.title?.takeIf { it.isNotBlank() }
         val title = reminder.message?.takeIf { it.isNotBlank() } ?: noteTitle ?: "NoteNest"
-        val description = "NoteNest" + (noteTitle?.let { " – $it" } ?: "")
+        val description = CalendarSync.LEGACY_DESCRIPTION + (noteTitle?.let { " – $it" } ?: "")
         val newId = calendar.upsert(reminder, calendarId, title, description)
         if (newId != null && newId != eventId) reminderDao.setCalendarEventId(reminder.id, newId)
         return newId != null

@@ -12,6 +12,9 @@ import com.notenest.app.model.toRRule
 import java.time.Instant
 import java.time.ZoneId
 
+/** An event NoteNest created, found in the device calendars; [reminderId] is null for events of versions before 0.3.3. */
+data class AppEvent(val id: Long, val calendarId: Long, val reminderId: Long?)
+
 /** A calendar available on the device (Google accounts' calendars included). */
 data class DeviceCalendar(
     val id: Long,
@@ -77,6 +80,9 @@ class CalendarSync(private val context: Context) {
             put(CalendarContract.Events.DTSTART, reminder.startAt)
             put(CalendarContract.Events.EVENT_TIMEZONE, zone.id)
             put(CalendarContract.Events.HAS_ALARM, 0) // NoteNest already notifies
+            // Marks the event as NoteNest's, so that leftovers can be found and removed.
+            put(CalendarContract.Events.CUSTOM_APP_PACKAGE, context.packageName)
+            put(CalendarContract.Events.CUSTOM_APP_URI, "$URI_PREFIX${reminder.id}")
             if (rrule != null) {
                 // Repeating events have a duration instead of an end time.
                 put(CalendarContract.Events.RRULE, rrule)
@@ -92,28 +98,53 @@ class CalendarSync(private val context: Context) {
             val resolver = context.contentResolver
             val existing = reminder.calendarEventId
             if (existing != null) {
-                when (calendarOf(existing)) {
-                    calendarId -> {
-                        val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, existing)
-                        if (resolver.update(uri, values, null, null) > 0) return@runCatching existing
-                    }
-                    // Android doesn't let an app move an event to another calendar: delete it there and create it again.
-                    null -> Unit // deleted from the calendar meanwhile: create it again
-                    else -> delete(existing)
+                if (calendarOf(existing) == calendarId) {
+                    val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, existing)
+                    val changes = ContentValues(values).apply { remove(CalendarContract.Events.CALENDAR_ID) }
+                    if (resolver.update(uri, changes, null, null) > 0) return@runCatching existing
                 }
+                // In another calendar (Android doesn't let an app move an event), gone, or not readable:
+                // delete it - harmless if it no longer exists - and create it again, so there are never two.
+                delete(existing)
             }
             resolver.insert(CalendarContract.Events.CONTENT_URI, values)?.let { ContentUris.parseId(it) }
         }.getOrNull()
     }
 
-    /** The calendar an event is in, or null if it no longer exists (or is being deleted). */
+    /** The calendar an event is in, or null if it doesn't exist or can't be read. */
     fun calendarOf(eventId: Long): Long? = runCatching {
         context.contentResolver.query(
             ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId),
-            arrayOf(CalendarContract.Events.CALENDAR_ID, CalendarContract.Events.DELETED),
+            arrayOf(CalendarContract.Events.CALENDAR_ID),
             null, null, null,
-        )?.use { c -> if (c.moveToFirst() && c.getInt(1) == 0) c.getLong(0) else null }
+        )?.use { c -> if (c.moveToFirst()) c.getLong(0) else null }
     }.getOrNull()
+
+    /**
+     * Every event NoteNest created, in any calendar: those marked as NoteNest's, and those of earlier
+     * versions, recognised by their description ("NoteNest" or "NoteNest – <note title>").
+     */
+    fun appEvents(): List<AppEvent> {
+        if (!hasPermission()) return emptyList()
+        val selection = "(${CalendarContract.Events.CUSTOM_APP_PACKAGE} = ?) OR " +
+            "(${CalendarContract.Events.DESCRIPTION} = ?) OR (${CalendarContract.Events.DESCRIPTION} LIKE ?)"
+        val args = arrayOf(context.packageName, LEGACY_DESCRIPTION, "$LEGACY_DESCRIPTION – %")
+        val projection = arrayOf(
+            CalendarContract.Events._ID,
+            CalendarContract.Events.CALENDAR_ID,
+            CalendarContract.Events.CUSTOM_APP_URI,
+        )
+        val result = mutableListOf<AppEvent>()
+        runCatching {
+            context.contentResolver.query(CalendarContract.Events.CONTENT_URI, projection, selection, args, null)?.use { c ->
+                while (c.moveToNext()) {
+                    val reminderId = c.getString(2)?.removePrefix(URI_PREFIX)?.toLongOrNull()
+                    result += AppEvent(c.getLong(0), c.getLong(1), reminderId)
+                }
+            }
+        }
+        return result
+    }
 
     fun delete(eventId: Long) {
         if (!hasPermission()) return
@@ -125,5 +156,8 @@ class CalendarSync(private val context: Context) {
     companion object {
         val PERMISSIONS = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
         private const val EVENT_MINUTES = 30
+        private const val URI_PREFIX = "notenest://reminder/"
+        /** Description of the events (followed by " – note title"); also how events of versions before 0.3.3 are recognised. */
+        const val LEGACY_DESCRIPTION = "NoteNest"
     }
 }
