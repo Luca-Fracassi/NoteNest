@@ -6,7 +6,11 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.notenest.app.data.AppDatabase
 import com.notenest.app.data.AttachmentStorage
+import com.notenest.app.calendar.CalendarSync
 import com.notenest.app.data.MIGRATION_1_2
+import com.notenest.app.data.MIGRATION_2_3
+import com.notenest.app.model.BlockCodec
+import com.notenest.app.model.TextBlock
 import com.notenest.app.data.NoteEntity
 import com.notenest.app.data.NoteRepository
 import com.notenest.app.data.ReminderEntity
@@ -36,6 +40,7 @@ class DatabaseTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val dbName = "migration-test.db"
     private var db: AppDatabase? = null
+    private var calendarId = -1L
 
     @After
     fun tearDown() {
@@ -44,8 +49,11 @@ class DatabaseTest {
     }
 
     /** Creates a database exactly as version 1 of the app did, from the exported schema. */
-    private fun createVersion1(fill: (SQLiteDatabase) -> Unit) {
-        val schema = JSONObject(File("schemas/com.notenest.app.data.AppDatabase/1.json").readText()).getJSONObject("database")
+    private fun createVersion1(fill: (SQLiteDatabase) -> Unit) = createVersion(1, fill)
+
+    /** Creates a database exactly as the given version of the app did, from the exported schema. */
+    private fun createVersion(version: Int, fill: (SQLiteDatabase) -> Unit) {
+        val schema = JSONObject(File("schemas/com.notenest.app.data.AppDatabase/$version.json").readText()).getJSONObject("database")
         val file = context.getDatabasePath(dbName).apply { parentFile?.mkdirs() }
         SQLiteDatabase.openOrCreateDatabase(file, null).use { sql ->
             val entities = schema.getJSONArray("entities")
@@ -61,19 +69,19 @@ class DatabaseTest {
             val setup = schema.getJSONArray("setupQueries")
             for (i in 0 until setup.length()) sql.execSQL(setup.getString(i))
             fill(sql)
-            sql.version = 1
+            sql.version = version
         }
     }
 
     private fun open(): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-            .addMigrations(MIGRATION_1_2)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             .allowMainThreadQueries()
             .build()
             .also { db = it }
 
     private fun repository(database: AppDatabase) =
-        NoteRepository(database, AttachmentStorage(context), ReminderScheduler(context))
+        NoteRepository(database, AttachmentStorage(context), ReminderScheduler(context), CalendarSync(context)) { calendarId }
 
     @Test
     fun migrationKeepsNotesTagsAndReminders() = runBlocking {
@@ -153,5 +161,72 @@ class DatabaseTest {
         assertTrue(database.folderDao().getAll().isEmpty())
         assertNull(database.noteDao().get(noteId))
         assertEquals(0, database.reminderDao().countForNote(noteId))
+    }
+
+    @Test
+    fun migrationFromVersion2KeepsRemindersAndAddsCalendarFields() = runBlocking {
+        val future = System.currentTimeMillis() + 86_400_000L
+        createVersion(2) { sql ->
+            sql.execSQL("INSERT INTO notes (id, title, folderId, content, createdAt, updatedAt, reminderAt) VALUES (1, 'Palestra', NULL, '[]', 0, 0, NULL)")
+            sql.execSQL(
+                "INSERT INTO reminders (id, noteId, startAt, message, repeatType, repeatInterval, weekDays, repeatEnd, endCount, endEpochDay, nextAt) " +
+                    "VALUES (7, 1, $future, 'Borsa', 'WEEKLY', 1, 1, 'NEVER', 1, NULL, $future)"
+            )
+        }
+        val database = open()
+        val r = database.reminderDao().get(7)!!
+        assertEquals("Borsa", r.message)
+        assertEquals(RepeatType.WEEKLY, r.repeatType)
+        assertEquals(false, r.inCalendar)
+        assertNull(r.calendarEventId)
+        assertEquals(0, database.noteVersionDao().contentsForNotes(listOf(1)).size)
+    }
+
+    @Test
+    fun versionHistorySavesRestoresAndKeepsTheLatest30() = runBlocking {
+        createVersion1 { }
+        val database = open()
+        val repo = repository(database)
+        val noteId = repo.createNote(null, "Lista")
+        repo.saveNote(noteId, "Lista", listOf(TextBlock(text = "uno")))
+        repo.snapshotVersion(noteId) // edit starts: "uno" is kept
+        repo.snapshotVersion(noteId) // nothing changed: no duplicate
+        repo.saveNote(noteId, "Lista", listOf(TextBlock(text = "uno due")))
+        val versions = database.noteVersionDao().contentsForNotes(listOf(noteId))
+        assertEquals(1, versions.size)
+        assertEquals("uno", (BlockCodec.decode(versions.single()).single() as TextBlock).text)
+
+        val versionId = database.noteVersionDao().latest(noteId)!!.id
+        repo.restoreVersion(versionId)
+        assertEquals("uno", (BlockCodec.decode(database.noteDao().get(noteId)!!.content).single() as TextBlock).text)
+        // The text replaced by the restore ("uno due") is in the history too, so the restore can be undone.
+        val texts = database.noteVersionDao().contentsForNotes(listOf(noteId))
+            .map { (BlockCodec.decode(it).single() as TextBlock).text }.toSet()
+        assertEquals(setOf("uno", "uno due"), texts)
+
+        repeat(40) { i ->
+            repo.saveNote(noteId, "Lista", listOf(TextBlock(text = "versione $i")))
+            repo.snapshotVersion(noteId)
+        }
+        assertEquals(30, database.noteVersionDao().contentsForNotes(listOf(noteId)).size)
+
+        repo.deleteNote(noteId)
+        assertEquals(0, database.noteVersionDao().contentsForNotes(listOf(noteId)).size)
+    }
+
+    @Test
+    fun calendarReminderWithoutPermissionIsStillSaved() = runBlocking {
+        createVersion1 { }
+        val database = open()
+        val repo = repository(database)
+        calendarId = 3L // a calendar was chosen, but the permission is not granted
+        val noteId = repo.createNote(null, "Dentista")
+        val id = repo.saveReminder(
+            ReminderEntity(noteId = noteId, startAt = System.currentTimeMillis() + 3_600_000, inCalendar = true)
+        )
+        val saved = database.reminderDao().get(id)!!
+        assertTrue(saved.inCalendar)
+        assertNull("no event can be written without the permission", saved.calendarEventId)
+        assertNotNull(saved.nextAt)
     }
 }

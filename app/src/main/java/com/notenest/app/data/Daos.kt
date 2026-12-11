@@ -97,11 +97,42 @@ interface ReminderDao {
     @Update
     suspend fun update(reminder: ReminderEntity)
 
+    @Query("UPDATE reminders SET calendarEventId = :eventId WHERE id = :id")
+    suspend fun setCalendarEventId(id: Long, eventId: Long?)
+
     @Query("UPDATE reminders SET nextAt = :nextAt WHERE id = :id")
     suspend fun setNextAt(id: Long, nextAt: Long?)
 
     @Query("DELETE FROM reminders WHERE id = :id")
     suspend fun delete(id: Long)
+}
+
+@Dao
+interface NoteVersionDao {
+    @Query("SELECT * FROM note_versions WHERE noteId = :noteId ORDER BY savedAt DESC, id DESC")
+    fun observeForNote(noteId: Long): Flow<List<NoteVersionEntity>>
+
+    @Query("SELECT * FROM note_versions WHERE id = :id")
+    suspend fun get(id: Long): NoteVersionEntity?
+
+    @Query("SELECT * FROM note_versions WHERE noteId = :noteId ORDER BY savedAt DESC, id DESC LIMIT 1")
+    suspend fun latest(noteId: Long): NoteVersionEntity?
+
+    @Query("SELECT content FROM note_versions WHERE noteId IN (:noteIds)")
+    suspend fun contentsForNotes(noteIds: List<Long>): List<String>
+
+    @Query("SELECT content FROM note_versions")
+    suspend fun getAllContents(): List<String>
+
+    @Insert
+    suspend fun insert(version: NoteVersionEntity): Long
+
+    /** Keeps only the [keep] most recent versions of a note. */
+    @Query(
+        "DELETE FROM note_versions WHERE noteId = :noteId AND id NOT IN " +
+            "(SELECT id FROM note_versions WHERE noteId = :noteId ORDER BY savedAt DESC, id DESC LIMIT :keep)"
+    )
+    suspend fun prune(noteId: Long, keep: Int)
 }
 
 @Dao

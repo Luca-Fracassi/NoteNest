@@ -224,4 +224,21 @@
         <item quantity="many">volte</item>
         <item quantity="other">volte</item>
     </plurals>
+    <!-- Undo, version history, calendar -->
+    <string name="undo">Annulla</string>
+    <string name="redo">Ripeti</string>
+    <string name="versions_title">Cronologia versioni</string>
+    <string name="versions_empty">Ancora nessuna versione precedente. Una versione viene salvata ogni volta che inizi a modificare la nota.</string>
+    <string name="versions_hint">La nota com\'era prima di ogni modifica. Aprine una per vederla e ripristinarla.</string>
+    <string name="version_restore">Ripristina</string>
+    <string name="version_restored">Versione ripristinata. Il testo precedente è nella cronologia.</string>
+    <string name="calendar_add">Aggiungi al calendario</string>
+    <string name="calendar_add_hint">Anche su Google Calendar, tramite il calendario del telefono.</string>
+    <string name="calendar_change">Cambia calendario</string>
+    <string name="calendar_permission_denied">NoteNest ha bisogno dell\'accesso al calendario per aggiungere eventi.</string>
+    <string name="calendar_in">Nel calendario</string>
+    <string name="calendar_choose">Calendario per i promemoria</string>
+    <string name="calendar_none">Nessun calendario del telefono accetta nuovi eventi.</string>
+    <string name="calendar_setting">Calendario per i promemoria</string>
+    <string name="calendar_not_chosen">Non scelto</string>
 </resources>

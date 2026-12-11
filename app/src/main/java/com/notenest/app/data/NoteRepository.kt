@@ -1,6 +1,7 @@
 package com.notenest.app.data
 
 import androidx.room.withTransaction
+import com.notenest.app.calendar.CalendarSync
 import com.notenest.app.model.Block
 import com.notenest.app.model.BlockCodec
 import com.notenest.app.model.RecurrenceCalc
@@ -13,11 +14,15 @@ class NoteRepository(
     private val db: AppDatabase,
     private val storage: AttachmentStorage,
     private val reminders: ReminderScheduler,
+    private val calendar: CalendarSync,
+    /** Id of the device calendar chosen for reminders, or -1. */
+    private val calendarId: () -> Long,
 ) {
     private val folderDao = db.folderDao()
     private val noteDao = db.noteDao()
     private val tagDao = db.tagDao()
     private val reminderDao = db.reminderDao()
+    private val versionDao = db.noteVersionDao()
 
     val folders: Flow<List<FolderEntity>> = folderDao.observeAll()
     val notes: Flow<List<NoteWithTags>> = noteDao.observeAllWithTags()
@@ -48,7 +53,7 @@ class NoteRepository(
         val ids = descendantIds(folderDao.getAll(), id) + id
         val notes = noteDao.getInFolders(ids.toList())
         cancelReminders(notes.map { it.id })
-        notes.forEach { deleteFiles(it) }
+        deleteFiles(notes)
         folderDao.delete(id)
     }
 
@@ -62,10 +67,30 @@ class NoteRepository(
         val content = BlockCodec.encode(blocks)
         if (old.title == title && old.content == content) return
         noteDao.update(old.copy(title = title, content = content, updatedAt = System.currentTimeMillis()))
-        // Delete files of images / attachments that were removed from the note.
-        val oldPaths = BlockCodec.decode(old.content).flatMap { it.filePaths() }.toSet()
-        val newPaths = blocks.flatMap { it.filePaths() }.toSet()
-        (oldPaths - newPaths).forEach(storage::delete)
+        // Files removed from the note are not deleted here: undo and older versions may still show them.
+        // cleanOrphanFiles() deletes them once nothing references them.
+    }
+
+    // --- Version history ----------------------------------------------------
+
+    fun observeVersions(noteId: Long): Flow<List<NoteVersionEntity>> = versionDao.observeForNote(noteId)
+
+    /** Stores the note as it is now in its history (when an edit starts, and before a restore). */
+    suspend fun snapshotVersion(noteId: Long) {
+        val note = noteDao.get(noteId) ?: return
+        if (note.title.isBlank() && BlockCodec.decode(note.content).all { it.isBlank() }) return
+        val last = versionDao.latest(noteId)
+        if (last != null && last.title == note.title && last.content == note.content) return
+        versionDao.insert(NoteVersionEntity(noteId = noteId, title = note.title, content = note.content, savedAt = note.updatedAt))
+        versionDao.prune(noteId, MAX_VERSIONS)
+    }
+
+    /** Puts an older version back; the current state is kept in the history, so this can be undone too. */
+    suspend fun restoreVersion(versionId: Long) {
+        val version = versionDao.get(versionId) ?: return
+        val note = noteDao.get(version.noteId) ?: return
+        snapshotVersion(note.id)
+        noteDao.update(note.copy(title = version.title, content = version.content, updatedAt = System.currentTimeMillis()))
     }
 
     suspend fun renameNote(id: Long, title: String) = noteDao.rename(id, title.trim(), System.currentTimeMillis())
@@ -75,7 +100,7 @@ class NoteRepository(
     suspend fun deleteNote(id: Long) {
         val note = noteDao.get(id) ?: return
         cancelReminders(listOf(id))
-        deleteFiles(note)
+        deleteFiles(listOf(note))
         noteDao.delete(id)
     }
 
@@ -104,11 +129,31 @@ class NoteRepository(
         val toSave = reminder.copy(nextAt = next)
         val id = if (reminder.id == 0L) reminderDao.insert(toSave) else reminderDao.update(toSave).let { reminder.id }
         if (next != null) reminders.schedule(id, next) else reminders.cancel(id)
+        syncCalendar(toSave.copy(id = id))
         return id
+    }
+
+    /** Adds / updates / removes the reminder's event in the device calendar, as it asks. */
+    private suspend fun syncCalendar(reminder: ReminderEntity) {
+        val eventId = reminder.calendarEventId
+        if (!reminder.inCalendar) {
+            if (eventId != null) {
+                calendar.delete(eventId)
+                reminderDao.setCalendarEventId(reminder.id, null)
+            }
+            return
+        }
+        val calendarId = calendarId().takeIf { it >= 0 } ?: return
+        val noteTitle = noteDao.get(reminder.noteId)?.title?.takeIf { it.isNotBlank() }
+        val title = reminder.message?.takeIf { it.isNotBlank() } ?: noteTitle ?: "NoteNest"
+        val description = "NoteNest" + (noteTitle?.let { " – $it" } ?: "")
+        val newId = calendar.upsert(reminder, calendarId, title, description)
+        if (newId != null && newId != eventId) reminderDao.setCalendarEventId(reminder.id, newId)
     }
 
     suspend fun deleteReminder(id: Long) {
         reminders.cancel(id)
+        reminderDao.get(id)?.calendarEventId?.let(calendar::delete)
         reminderDao.delete(id)
     }
 
@@ -137,11 +182,17 @@ class NoteRepository(
 
     private suspend fun cancelReminders(noteIds: List<Long>) {
         if (noteIds.isEmpty()) return
-        reminderDao.getForNotes(noteIds).forEach { reminders.cancel(it.id) }
+        reminderDao.getForNotes(noteIds).forEach { r ->
+            reminders.cancel(r.id)
+            r.calendarEventId?.let(calendar::delete)
+        }
     }
 
-    private fun deleteFiles(note: NoteEntity) {
-        BlockCodec.decode(note.content).flatMap { it.filePaths() }.forEach(storage::delete)
+    /** Deletes the files of notes about to be deleted, including those only their older versions use. */
+    private suspend fun deleteFiles(notes: List<NoteEntity>) {
+        if (notes.isEmpty()) return
+        val contents = notes.map { it.content } + versionDao.contentsForNotes(notes.map { it.id })
+        contents.flatMap { BlockCodec.decode(it).flatMap { b -> b.filePaths() } }.toSet().forEach(storage::delete)
     }
 
     // --- Tags --------------------------------------------------------------
@@ -156,7 +207,7 @@ class NoteRepository(
 
     suspend fun cleanOrphanFiles() {
         val referenced = mutableSetOf<String>()
-        for (content in noteDao.getAllContents()) {
+        for (content in noteDao.getAllContents() + versionDao.getAllContents()) {
             // If a note can't be decoded, don't risk deleting files it might reference.
             val blocks = BlockCodec.decodeOrNull(content) ?: return
             blocks.flatMapTo(referenced) { it.filePaths() }
@@ -164,6 +215,9 @@ class NoteRepository(
         storage.deleteUnreferenced(referenced, olderThanMillis = 24L * 60 * 60 * 1000)
     }
 }
+
+/** How many older versions of each note are kept. */
+private const val MAX_VERSIONS = 30
 
 /** Ids of all folders contained (directly or indirectly) in [rootId]. */
 fun descendantIds(all: List<FolderEntity>, rootId: Long): Set<Long> {

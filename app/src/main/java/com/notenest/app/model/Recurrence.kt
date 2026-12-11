@@ -80,3 +80,44 @@ object RecurrenceCalc {
         return upcoming(start, rule, afterLocal, 1).firstOrNull()?.atZone(zone)?.toInstant()?.toEpochMilli()
     }
 }
+
+/**
+ * The same rule as an iCalendar RRULE (RFC 5545), for calendar events; null for a one-time reminder.
+ * [start] is the first occurrence, in [zone].
+ */
+fun Recurrence.toRRule(start: LocalDateTime, zone: ZoneId): String? {
+    if (type == RepeatType.NONE) return null
+    val parts = mutableListOf<String>()
+    val n = interval.coerceAtLeast(1)
+    when (type) {
+        RepeatType.DAILY -> parts += "FREQ=DAILY"
+        RepeatType.WEEKLY -> {
+            parts += "FREQ=WEEKLY"
+            val days = if (weekDays != 0) weekDays else start.dayOfWeek.bit()
+            parts += "WKST=MO"
+            parts += "BYDAY=" + DayOfWeek.entries.filter { days and it.bit() != 0 }
+                .joinToString(",") { it.name.take(2) }
+        }
+        RepeatType.MONTHLY -> {
+            parts += "FREQ=MONTHLY"
+            val day = start.dayOfMonth
+            // Like the app: on the 29th-31st, months that are too short use their last day.
+            parts += if (day <= 28) "BYMONTHDAY=$day" else "BYMONTHDAY=${(28..day).joinToString(",")};BYSETPOS=-1"
+        }
+        RepeatType.YEARLY -> {
+            parts += "FREQ=YEARLY"
+            if (start.monthValue == 2 && start.dayOfMonth == 29) parts += "BYMONTH=2;BYMONTHDAY=28,29;BYSETPOS=-1"
+        }
+        RepeatType.NONE -> Unit
+    }
+    if (n > 1) parts += "INTERVAL=$n"
+    when (end) {
+        RepeatEnd.NEVER -> Unit
+        RepeatEnd.AFTER_COUNT -> parts += "COUNT=${count.coerceAtLeast(1)}"
+        RepeatEnd.UNTIL -> until?.let { day ->
+            val lastMoment = day.atTime(23, 59, 59).atZone(zone).withZoneSameInstant(java.time.ZoneOffset.UTC)
+            parts += "UNTIL=" + java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").format(lastMoment)
+        }
+    }
+    return parts.joinToString(";")
+}

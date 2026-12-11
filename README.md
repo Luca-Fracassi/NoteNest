@@ -17,12 +17,14 @@ App Android per scrivere e organizzare note in cartelle e sottocartelle, come un
   - In lettura si possono comunque spuntare le voci delle liste di cose da fare.
   - In modifica, la barra in alto inserisce un nuovo blocco dopo quello su cui stai lavorando; non viene mai coperta dalla tastiera e si mostra/nasconde con il pulsante in alto a destra (la scelta viene ricordata). Il menu ⋮ di ogni blocco permette di spostarlo, convertirlo o eliminarlo.
   - Nei blocchi di testo, quando li modifichi, compare una barra di formattazione: dimensione, grassetto, corsivo, sottolineato, barrato, colore del testo, evidenziatore e link. In lettura i link si aprono con un tocco.
+  - **Annulla / Ripeti** in modifica: la digitazione viene raggruppata a ogni pausa, le modifiche ai blocchi (aggiunta, spostamento, eliminazione, conversione) sono un passo ciascuna.
+  - **Cronologia versioni** (menu ⋮ della nota): ogni volta che inizi a modificare una nota, la versione precedente viene conservata (le ultime 30). Puoi vederle e ripristinarle; anche il ripristino finisce nella cronologia, quindi si può annullare.
   - Le righe selezionate di un blocco di testo (o la riga del cursore) si trasformano in elenco puntato, numerato o di cose da fare dal pulsante elenco della barra di formattazione; dal menu ⋮ di un elenco si torna al testo.
   - Le immagini si ridimensionano trascinando la maniglia nell'angolo, oppure dal menu ⋮ (piccola, media, grande, intera).
   - Nelle tabelle ogni riga e colonna ha una maniglia: toccala per inserire una riga/colonna prima o dopo, spostarla o eliminarla; trascinala per spostarla in un altro punto.
   - Negli elenchi, Invio crea una nuova voce. Invio su una voce vuota esce dall'elenco.
 - **Tag** con nome e colore scelto dall'utente. Si gestiscono da "Gestisci tag" (con il numero di note che usano ciascun tag) o direttamente da una nota. Eliminare un tag usato da qualche nota chiede conferma.
-- **Promemoria**: una nota può averne più di uno, ognuno con data, ora e un testo della notifica facoltativo (se vuoto si usa l'inizio della nota). Possono ripetersi ogni N giorni, settimane (scegliendo i giorni), mesi o anni, per sempre, per un certo numero di volte o fino a una data; l'editor mostra le prossime date. Toccando la notifica si apre la nota. I promemoria vengono riprogrammati dopo un riavvio del telefono (quelli persi nel frattempo arrivano subito).
+- **Promemoria**: una nota può averne più di uno, ognuno con data, ora e un testo della notifica facoltativo (se vuoto si usa l'inizio della nota). Possono ripetersi ogni N giorni, settimane (scegliendo i giorni), mesi o anni, per sempre, per un certo numero di volte o fino a una data; l'editor mostra le prossime date. Toccando la notifica si apre la nota. Ogni promemoria può essere aggiunto anche al calendario del telefono (per esempio quello dell'account Google, che Android sincronizza con Google Calendar), con la stessa ripetizione; l'evento viene aggiornato o eliminato insieme al promemoria. L'app scrive solo gli eventi che crea e chiede il permesso del calendario solo quando attivi l'opzione. I promemoria vengono riprogrammati dopo un riavvio del telefono (quelli persi nel frattempo arrivano subito).
 - **Tema chiaro e scuro**: segue il sistema oppure si sceglie nelle Impostazioni.
 - **Lingue**: inglese (predefinita) e italiano. Si seguono le impostazioni di sistema, oppure si sceglie la lingua nelle Impostazioni dell'app.
 - Le modifiche si salvano da sole. Una nota nuova lasciata vuota viene scartata.
@@ -41,7 +43,8 @@ Il progetto contiene la propria chiave di debug (`app/debug.keystore`, password 
 
 `./gradlew testDebugUnitTest` esegue, senza emulatore:
 - `RecurrenceTest`: le regole di ripetizione dei promemoria (es. ogni lunedì, il giorno 5 per 3 mesi, il 31 nei mesi corti, cambio dell'ora legale);
-- `DatabaseTest` (Robolectric): la migrazione del database dalla versione 1, la pianificazione e ripetizione dei promemoria, le eliminazioni a cascata.
+- `DatabaseTest` (Robolectric): le migrazioni del database dalle versioni 1 e 2, la pianificazione e ripetizione dei promemoria, la cronologia delle versioni, le eliminazioni a cascata;
+- `UndoAndCalendarRuleTest`: Annulla/Ripeti e la conversione delle ripetizioni nel formato dei calendari (RRULE).
 
 ## Tecnologie
 

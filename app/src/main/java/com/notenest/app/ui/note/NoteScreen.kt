@@ -5,6 +5,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material.icons.outlined.AddBox
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Surface
 import androidx.activity.compose.BackHandler
@@ -93,7 +96,7 @@ import java.time.ZoneId
 import com.notenest.app.util.openWithExternalApp
 import com.notenest.app.util.rememberDateTimeFormatter
 
-private enum class NoteDialog { TAGS, REMINDER, MOVE, DELETE }
+private enum class NoteDialog { TAGS, REMINDER, MOVE, DELETE, VERSIONS }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -144,6 +147,12 @@ fun NoteScreen(
                 },
                 actions = {
                     if (vm.isEditing) {
+                        IconButton(onClick = vm::undo, enabled = vm.canUndo) {
+                            Icon(Icons.AutoMirrored.Filled.Undo, stringResource(R.string.undo))
+                        }
+                        IconButton(onClick = vm::redo, enabled = vm.canRedo) {
+                            Icon(Icons.AutoMirrored.Filled.Redo, stringResource(R.string.redo))
+                        }
                         // Shows / hides the bar for inserting blocks; it stays at the top, never under the keyboard.
                         FilledTonalIconToggleButton(checked = blockBarVisible, onCheckedChange = vm::setBlockBarVisible) {
                             Icon(
@@ -163,6 +172,11 @@ fun NoteScreen(
                             Icon(Icons.Filled.MoreVert, stringResource(R.string.more_options))
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.versions_title)) },
+                                leadingIcon = { Icon(Icons.Outlined.History, null) },
+                                onClick = { menuOpen = false; dialog = NoteDialog.VERSIONS },
+                            )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.move)) },
                                 leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, null) },
@@ -258,6 +272,22 @@ fun NoteScreen(
                 onDismiss = close,
                 onMove = { vm.move(it); close() },
             )
+            NoteDialog.VERSIONS -> {
+                val versions by vm.versions.collectAsStateWithLifecycle()
+                VersionHistoryDialog(
+                    current = ui.note,
+                    versions = versions,
+                    fileFor = vm::fileFor,
+                    onFileClick = openFile,
+                    onRestore = { v ->
+                        vm.restoreVersion(v.id) {
+                            Toast.makeText(context, R.string.version_restored, Toast.LENGTH_SHORT).show()
+                        }
+                        close()
+                    },
+                    onDismiss = close,
+                )
+            }
             NoteDialog.DELETE -> ConfirmDialog(
                 title = stringResource(R.string.delete_note_title),
                 message = stringResource(R.string.delete_note_message, ui.note.title.ifBlank { stringResource(R.string.untitled) }),

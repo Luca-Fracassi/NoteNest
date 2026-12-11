@@ -216,4 +216,21 @@
         <item quantity="one">time</item>
         <item quantity="other">times</item>
     </plurals>
+    <!-- Undo, version history, calendar -->
+    <string name="undo">Undo</string>
+    <string name="redo">Redo</string>
+    <string name="versions_title">Version history</string>
+    <string name="versions_empty">No earlier versions yet. A version is saved each time you start editing the note.</string>
+    <string name="versions_hint">The note as it was before each edit. Open one to see it and restore it.</string>
+    <string name="version_restore">Restore</string>
+    <string name="version_restored">Version restored. The previous text is in the history.</string>
+    <string name="calendar_add">Add to calendar</string>
+    <string name="calendar_add_hint">Also on Google Calendar, through the phone\'s calendar.</string>
+    <string name="calendar_change">Change calendar</string>
+    <string name="calendar_permission_denied">NoteNest needs access to the calendar to add events.</string>
+    <string name="calendar_in">In calendar</string>
+    <string name="calendar_choose">Calendar for reminders</string>
+    <string name="calendar_none">No calendar on this phone accepts new events.</string>
+    <string name="calendar_setting">Calendar for reminders</string>
+    <string name="calendar_not_chosen">Not chosen</string>
 </resources>

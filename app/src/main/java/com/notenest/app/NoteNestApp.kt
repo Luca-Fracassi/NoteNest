@@ -2,6 +2,7 @@ package com.notenest.app
 
 import android.app.Application
 import android.content.Context
+import com.notenest.app.calendar.CalendarSync
 import com.notenest.app.data.AppDatabase
 import com.notenest.app.data.AttachmentStorage
 import com.notenest.app.data.NoteRepository
@@ -37,5 +38,6 @@ class AppContainer(context: Context) {
     val storage = AttachmentStorage(context)
     val reminders = ReminderScheduler(context)
     val settings = SettingsStore(context)
-    val repository = NoteRepository(AppDatabase.create(context), storage, reminders)
+    val calendar = CalendarSync(context)
+    val repository = NoteRepository(AppDatabase.create(context), storage, reminders, calendar) { settings.calendarId.value }
 }

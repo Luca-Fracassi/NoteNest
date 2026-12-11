@@ -53,6 +53,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -204,7 +205,11 @@ fun NoteRemindersDialog(
                             Text(r.nextAt?.let { formatWhen(it.toLocalDateTime()) } ?: stringResource(R.string.reminder_done))
                         },
                         supportingContent = {
-                            val lines = listOfNotNull(summary, message?.let { "“$it”" })
+                            val lines = listOfNotNull(
+                                summary,
+                                message?.let { "“$it”" },
+                                if (r.inCalendar) stringResource(R.string.calendar_in) else null,
+                            )
                             if (lines.isNotEmpty()) Text(lines.joinToString("\n"), maxLines = 3, overflow = TextOverflow.Ellipsis)
                         },
                         leadingContent = {
@@ -275,6 +280,8 @@ fun ReminderEditor(
     var countText by remember { mutableStateOf((initial?.endCount ?: 3).toString()) }
     var until by remember { mutableStateOf(initial?.endEpochDay?.let(LocalDate::ofEpochDay) ?: startInit.toLocalDate().plusMonths(3)) }
     var picker by remember { mutableStateOf<PickerKind?>(null) }
+    var inCalendar by remember { mutableStateOf(initial?.inCalendar ?: false) }
+    val calendarAccess = rememberCalendarAccess()
     var canExact by remember { mutableStateOf(canScheduleExactAlarms(context)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { canExact = canScheduleExactAlarms(context) }
 
@@ -307,6 +314,8 @@ fun ReminderEditor(
         repeatEnd = rule.end,
         endCount = count,
         endEpochDay = if (rule.end == RepeatEnd.UNTIL) until.toEpochDay() else null,
+        inCalendar = inCalendar,
+        calendarEventId = initial?.calendarEventId,
     )
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -346,6 +355,31 @@ fun ReminderEditor(
                         minLines = 2,
                         modifier = Modifier.fillMaxWidth(),
                     )
+
+                    // Also as an event in a calendar of the phone (e.g. the Google account's), synced by Android.
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.calendar_add))
+                            Text(
+                                calendarAccess.selected?.takeIf { inCalendar }?.let { "${it.name} · ${it.account}" }
+                                    ?: stringResource(R.string.calendar_add_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = inCalendar,
+                            onCheckedChange = { on ->
+                                if (on) calendarAccess.request { inCalendar = true } else inCalendar = false
+                            },
+                        )
+                    }
+                    if (inCalendar) {
+                        TextButton(onClick = calendarAccess.choose) { Text(stringResource(R.string.calendar_change)) }
+                    }
+                    if (calendarAccess.permissionDenied) {
+                        Text(stringResource(R.string.calendar_permission_denied), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
 
                     SectionLabel(stringResource(R.string.repeat_label))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -13,6 +13,8 @@ import androidx.lifecycle.viewModelScope
 import com.notenest.app.AppContainer
 import com.notenest.app.data.FolderEntity
 import com.notenest.app.data.NoteEntity
+import com.notenest.app.data.NoteVersionEntity
+import com.notenest.app.model.UndoHistory
 import com.notenest.app.data.ReminderEntity
 import com.notenest.app.data.TagEntity
 import com.notenest.app.model.Block
@@ -26,6 +28,8 @@ import com.notenest.app.model.ListItem
 import com.notenest.app.model.TableBlock
 import com.notenest.app.model.TextBlock
 import com.notenest.app.model.isBlank
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -48,6 +52,9 @@ sealed interface NoteState {
 }
 
 const val TITLE_FOCUS_ID = "title"
+
+/** Pause in typing after which an undo step is recorded. */
+private const val TYPING_PAUSE_MS = 700L
 
 class NoteViewModel(
     private val container: AppContainer,
@@ -103,8 +110,77 @@ class NoteViewModel(
     }
 
     /** Called whenever the text or formatting of a text block changes. */
-    fun markDirty() {
+    fun markDirty() = onChanged()
+
+    // --- Undo / redo -----------------------------------------------------------
+
+    private val history = UndoHistory<Snapshot>(limit = 100)
+    private var checkpointJob: Job? = null
+    private var restoring = false
+
+    var canUndo by mutableStateOf(false)
+        private set
+    var canRedo by mutableStateOf(false)
+        private set
+
+    /**
+     * Every change goes through here. Typing is grouped: a step is recorded once the user pauses;
+     * structural changes (blocks added, moved, removed, converted) are recorded right away.
+     */
+    private fun onChanged(immediate: Boolean = false) {
         dirty = true
+        if (restoring || !isEditing) return
+        checkpointJob?.cancel()
+        if (immediate) {
+            checkpoint()
+        } else {
+            canUndo = true // the pending change can already be undone
+            checkpointJob = viewModelScope.launch {
+                delay(TYPING_PAUSE_MS)
+                checkpoint()
+            }
+        }
+    }
+
+    private fun currentSnapshot(): Snapshot {
+        syncRichText()
+        return Snapshot(title, blocks.toList())
+    }
+
+    private fun checkpoint() {
+        checkpointJob?.cancel()
+        checkpointJob = null
+        history.record(currentSnapshot())
+        updateUndoFlags()
+    }
+
+    private fun updateUndoFlags() {
+        canUndo = history.canUndo
+        canRedo = history.canRedo
+    }
+
+    fun undo() {
+        if (checkpointJob != null) checkpoint()
+        history.undo()?.let(::restore)
+    }
+
+    fun redo() {
+        if (checkpointJob != null) checkpoint()
+        history.redo()?.let(::restore)
+    }
+
+    private fun restore(snapshot: Snapshot) {
+        restoring = true
+        title = snapshot.title
+        blocks.clear()
+        blocks.addAll(snapshot.blocks)
+        // Text editors are recreated from the restored formatting.
+        richStates.clear()
+        activeTextBlockId = null
+        focusRequest = null
+        dirty = true
+        restoring = false
+        updateUndoFlags()
     }
 
     /** Copies text and formatting from the editors into [blocks]. */
@@ -154,6 +230,15 @@ class NoteViewModel(
         focusedBlockId = null
         isEditing = true
         focusRequest = if (note.title.isBlank()) TITLE_FOCUS_ID else null
+        // Undo starts from the note as it was opened (formatting normalised by the editor, so that
+        // just opening the editor doesn't count as a change).
+        blocks.filterIsInstance<TextBlock>().forEach { richState(it) }
+        checkpointJob?.cancel()
+        checkpointJob = null
+        history.reset(currentSnapshot())
+        updateUndoFlags()
+        // The note as it was before this edit goes into its version history.
+        viewModelScope.launch { repo.snapshotVersion(noteId) }
     }
 
     /** True if leaving now would leave an empty note behind (it is then discarded on exit). */
@@ -164,6 +249,8 @@ class NoteViewModel(
     }
 
     fun finishEditing() {
+        checkpointJob?.cancel()
+        checkpointJob = null
         save()
         isEditing = false
         focusRequest = null
@@ -203,7 +290,7 @@ class NoteViewModel(
 
     fun updateTitle(value: String) {
         title = value
-        dirty = true
+        onChanged()
     }
 
     fun consumeFocus() {
@@ -225,7 +312,7 @@ class NoteViewModel(
         val i = blocks.indexOfFirst { it.id == block.id }
         if (i >= 0) {
             blocks[i] = block
-            dirty = true
+            onChanged()
         }
     }
 
@@ -233,7 +320,7 @@ class NoteViewModel(
         blocks.removeAll { it.id == id }
         richStates.remove(id)
         if (activeTextBlockId == id) activeTextBlockId = null
-        dirty = true
+        onChanged(immediate = true)
     }
 
     fun moveBlock(id: String, delta: Int) {
@@ -242,7 +329,7 @@ class NoteViewModel(
         if (i < 0 || j !in blocks.indices) return
         val block = blocks.removeAt(i)
         blocks.add(j, block)
-        dirty = true
+        onChanged(immediate = true)
     }
 
     fun addBlock(type: NewBlockType) {
@@ -270,7 +357,7 @@ class NoteViewModel(
             blocks.add(block)
         }
         focusedBlockId = block.id
-        dirty = true
+        onChanged(immediate = true)
     }
 
     fun addImages(uris: List<Uri>) = viewModelScope.launch {
@@ -326,7 +413,7 @@ class NoteViewModel(
         activeTextBlockId = null
         focusedBlockId = list.id
         focusRequest = list.focusTarget()
-        dirty = true
+        onChanged(immediate = true)
     }
 
     /** Turns a list or to-do list into a text block, one item per line. */
@@ -342,7 +429,7 @@ class NoteViewModel(
         blocks[index] = text
         focusedBlockId = text.id
         focusRequest = text.id
-        dirty = true
+        onChanged(immediate = true)
     }
 
     // --- List / checklist items ----------------------------------------------
@@ -384,7 +471,7 @@ class NoteViewModel(
         }
         focusedBlockId = text.id
         focusRequest = text.id
-        dirty = true
+        onChanged(immediate = true)
     }
 
     /** Backspace on an empty item: remove it and move to the previous one. */
@@ -425,6 +512,16 @@ class NoteViewModel(
             } else b
         }
         viewModelScope.launch { repo.saveNote(noteId, loaded.ui.note.title, updated) }
+    }
+
+    // --- Version history -------------------------------------------------------
+
+    val versions: StateFlow<List<NoteVersionEntity>> =
+        repo.observeVersions(noteId).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun restoreVersion(versionId: Long, onDone: () -> Unit) = viewModelScope.launch {
+        repo.restoreVersion(versionId)
+        onDone()
     }
 
     // --- Note-level actions --------------------------------------------------

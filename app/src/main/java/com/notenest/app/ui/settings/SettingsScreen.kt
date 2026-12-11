@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,6 +39,7 @@ import com.notenest.app.R
 import com.notenest.app.data.ThemeMode
 import com.notenest.app.data.ViewMode
 import com.notenest.app.ui.components.OptionRow
+import com.notenest.app.ui.components.rememberCalendarAccess
 import com.notenest.app.ui.components.canScheduleExactAlarms
 import com.notenest.app.ui.components.openExactAlarmSettings
 
@@ -103,6 +105,15 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTags: () -> Unit) {
                 },
                 leadingContent = { Icon(Icons.Outlined.Alarm, null) },
                 modifier = if (canExact) Modifier else Modifier.clickable { openExactAlarmSettings(context) },
+            )
+            val calendarAccess = rememberCalendarAccess()
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.calendar_setting)) },
+                supportingContent = {
+                    Text(calendarAccess.selected?.let { "${it.name} · ${it.account}" } ?: stringResource(R.string.calendar_not_chosen))
+                },
+                leadingContent = { Icon(Icons.Outlined.CalendarMonth, null) },
+                modifier = Modifier.clickable(onClick = calendarAccess.choose),
             )
             ListItem(
                 headlineContent = { Text(stringResource(R.string.about)) },

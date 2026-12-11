@@ -88,6 +88,10 @@ data class ReminderEntity(
     /** Last day for [RepeatEnd.UNTIL], as epoch day. */
     val endEpochDay: Long? = null,
     val nextAt: Long? = null,
+    /** Whether the reminder is also an event in the device calendar (e.g. Google Calendar). */
+    @ColumnInfo(defaultValue = "0") val inCalendar: Boolean = false,
+    /** Id of that event in the device calendar, once created. */
+    val calendarEventId: Long? = null,
 ) {
     val recurrence: Recurrence
         get() = Recurrence(
@@ -132,6 +136,27 @@ data class TagEntity(
 data class NoteTagCrossRef(
     val noteId: Long,
     val tagId: Long,
+)
+
+/** A previous state of a note, kept so it can be restored. [savedAt] is when that state was saved. */
+@Entity(
+    tableName = "note_versions",
+    foreignKeys = [
+        ForeignKey(
+            entity = NoteEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["noteId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("noteId")],
+)
+data class NoteVersionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val noteId: Long,
+    val title: String,
+    val content: String,
+    val savedAt: Long,
 )
 
 /** A tag with the number of notes that use it. */

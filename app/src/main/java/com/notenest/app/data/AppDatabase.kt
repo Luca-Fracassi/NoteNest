@@ -8,8 +8,11 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [FolderEntity::class, NoteEntity::class, TagEntity::class, NoteTagCrossRef::class, ReminderEntity::class],
-    version = 2,
+    entities = [
+        FolderEntity::class, NoteEntity::class, TagEntity::class, NoteTagCrossRef::class,
+        ReminderEntity::class, NoteVersionEntity::class,
+    ],
+    version = 3,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -17,11 +20,12 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun noteDao(): NoteDao
     abstract fun tagDao(): TagDao
     abstract fun reminderDao(): ReminderDao
+    abstract fun noteVersionDao(): NoteVersionDao
 
     companion object {
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "notenest.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }
@@ -45,5 +49,19 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
             arrayOf<Any>(System.currentTimeMillis()),
         )
         db.execSQL("UPDATE notes SET reminderAt = NULL")
+    }
+}
+
+/** Version 3: note version history, and reminders that can also be calendar events. */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `note_versions` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`noteId` INTEGER NOT NULL, `title` TEXT NOT NULL, `content` TEXT NOT NULL, `savedAt` INTEGER NOT NULL, " +
+                "FOREIGN KEY(`noteId`) REFERENCES `notes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_note_versions_noteId` ON `note_versions` (`noteId`)")
+        db.execSQL("ALTER TABLE `reminders` ADD COLUMN `inCalendar` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `reminders` ADD COLUMN `calendarEventId` INTEGER")
     }
 }

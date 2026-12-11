@@ -55,6 +55,15 @@ class SettingsStore(context: Context) {
         _blockBarVisible.value = visible
     }
 
+    /** Device calendar where reminders are added as events (-1 = none chosen yet). */
+    private val _calendarId = MutableStateFlow(prefs.getLong(KEY_CALENDAR, -1L))
+    val calendarId: StateFlow<Long> = _calendarId.asStateFlow()
+
+    fun setCalendarId(id: Long) {
+        prefs.edit().putLong(KEY_CALENDAR, id).apply()
+        _calendarId.value = id
+    }
+
     /** Language tag chosen in the app ("en", "it"), or null to follow the system. */
     val language: String?
         get() = AppCompatDelegate.getApplicationLocales().let { if (it.isEmpty) null else it[0]?.language }
@@ -69,5 +78,6 @@ class SettingsStore(context: Context) {
         const val KEY_VIEW_MODE = "view_mode"
         const val KEY_THEME = "theme"
         const val KEY_BLOCK_BAR = "block_bar"
+        const val KEY_CALENDAR = "calendar_id"
     }
 }
