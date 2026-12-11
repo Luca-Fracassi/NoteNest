@@ -1,2 +1,73 @@
 # NoteNest
-Note-book application for Android
+
+Note-book application for Android.
+
+App Android per scrivere e organizzare note in cartelle e sottocartelle, come un filesystem.
+
+## Funzionalità (versione 0.1)
+
+- **Cartelle e sottocartelle** senza limiti di profondità.
+- **Due viste**, da scegliere dall'icona in alto o dalle Impostazioni:
+  - *Albero*: le cartelle si espandono e si chiudono sul posto. Le linee guida verticali rendono evidente la gerarchia.
+  - *Icone*: griglia della cartella corrente, con un percorso cliccabile (Home › Lavoro › …).
+- Ogni nota mostra il **titolo** e i suoi **tag colorati**. Un'icona a sveglia segnala un promemoria in arrivo.
+- **Pressione prolungata** su una nota o una cartella: menu con Apri, Modifica, Rinomina, Sposta, Tag, Promemoria, Elimina (per le cartelle anche Nuova nota qui e Nuova sottocartella). Nella vista ad albero le cartelle non hanno "Apri", perché un tocco le apre già.
+- **Note a blocchi**: una nota può mescolare liberamente testo, elenchi puntati, elenchi numerati, liste di cose da fare, immagini, tabelle e allegati.
+  - Una nota si apre in **sola lettura**. Si passa alla modifica con il pulsante matita.
+  - In lettura si possono comunque spuntare le voci delle liste di cose da fare.
+  - In modifica, la barra in alto inserisce un nuovo blocco dopo quello su cui stai lavorando; non viene mai coperta dalla tastiera e si mostra/nasconde con il pulsante in alto a destra (la scelta viene ricordata). Il menu ⋮ di ogni blocco permette di spostarlo, convertirlo o eliminarlo.
+  - Nei blocchi di testo, quando li modifichi, compare una barra di formattazione: dimensione, grassetto, corsivo, sottolineato, barrato, colore del testo, evidenziatore e link. In lettura i link si aprono con un tocco.
+  - Le righe selezionate di un blocco di testo (o la riga del cursore) si trasformano in elenco puntato, numerato o di cose da fare dal pulsante elenco della barra di formattazione; dal menu ⋮ di un elenco si torna al testo.
+  - Le immagini si ridimensionano trascinando la maniglia nell'angolo, oppure dal menu ⋮ (piccola, media, grande, intera).
+  - Nelle tabelle ogni riga e colonna ha una maniglia: toccala per inserire una riga/colonna prima o dopo, spostarla o eliminarla; trascinala per spostarla in un altro punto.
+  - Negli elenchi, Invio crea una nuova voce. Invio su una voce vuota esce dall'elenco.
+- **Tag** con nome e colore scelto dall'utente. Si gestiscono da "Gestisci tag" (con il numero di note che usano ciascun tag) o direttamente da una nota. Eliminare un tag usato da qualche nota chiede conferma.
+- **Promemoria**: una nota può averne più di uno, ognuno con data, ora e un testo della notifica facoltativo (se vuoto si usa l'inizio della nota). Possono ripetersi ogni N giorni, settimane (scegliendo i giorni), mesi o anni, per sempre, per un certo numero di volte o fino a una data; l'editor mostra le prossime date. Toccando la notifica si apre la nota. I promemoria vengono riprogrammati dopo un riavvio del telefono (quelli persi nel frattempo arrivano subito).
+- **Tema chiaro e scuro**: segue il sistema oppure si sceglie nelle Impostazioni.
+- **Lingue**: inglese (predefinita) e italiano. Si seguono le impostazioni di sistema, oppure si sceglie la lingua nelle Impostazioni dell'app.
+- Le modifiche si salvano da sole. Una nota nuova lasciata vuota viene scartata.
+
+## Come aprirla e compilarla
+
+1. Apri la cartella `NoteNest` con **Android Studio** (File › Open).
+2. Attendi la sincronizzazione di Gradle (scarica Gradle 8.14.3 e le dipendenze).
+3. Avvia su un emulatore o su un telefono (Android 8.0 / API 26 o superiore).
+
+Da riga di comando: `./gradlew assembleDebug` (l'APK finisce in `app/build/outputs/apk/debug/`).
+
+Il progetto contiene la propria chiave di debug (`app/debug.keystore`, password standard `android`): così un APK di debug compilato su qualsiasi computer può aggiornare l'app già installata senza doverla disinstallare (e perdere le note). Per pubblicare sul Play Store servirà una chiave di rilascio separata.
+
+## Test
+
+`./gradlew testDebugUnitTest` esegue, senza emulatore:
+- `RecurrenceTest`: le regole di ripetizione dei promemoria (es. ogni lunedì, il giorno 5 per 3 mesi, il 31 nei mesi corti, cambio dell'ora legale);
+- `DatabaseTest` (Robolectric): la migrazione del database dalla versione 1, la pianificazione e ripetizione dei promemoria, le eliminazioni a cascata.
+
+## Tecnologie
+
+Kotlin, Jetpack Compose (Material 3), Room (database locale), Navigation Compose,
+kotlinx.serialization (contenuto delle note salvato come JSON di blocchi), Coil (immagini),
+[Compose Rich Editor](https://github.com/MohamedRejeb/compose-rich-editor) (testo formattato, salvato come HTML nel blocco),
+AlarmManager e notifiche per i promemoria.
+
+## Struttura del codice
+
+```
+app/src/main/java/com/notenest/app/
+├── NoteNestApp.kt, MainActivity.kt   avvio, container delle dipendenze
+├── model/Blocks.kt                   tipi di blocco di una nota (testo, elenco, to-do, immagine, tabella, file)
+├── data/                             Room (entità, DAO), repository, file allegati, impostazioni
+├── reminder/                         pianificazione allarmi, notifiche, riavvio
+├── ui/browser/                       elenco cartelle/note (albero e icone), menu a pressione lunga
+├── ui/note/                          nota in lettura e in modifica, editor dei blocchi
+├── ui/tags/, ui/settings/            gestione tag, impostazioni
+└── ui/components/                    dialog condivisi (tag, sposta, promemoria, ...)
+app/src/main/res/values/strings.xml      testi in inglese (predefiniti)
+app/src/main/res/values-it/strings.xml   testi in italiano
+```
+
+## Note tecniche
+
+- Immagini e allegati vengono **copiati** nella memoria privata dell'app, così la nota resta integra anche se il file originale viene spostato o cancellato.
+- Su Android 12+ i promemoria **esatti** richiedono il permesso "Sveglie e promemoria". Senza quel permesso la notifica può arrivare con qualche minuto di ritardo. L'app lo segnala e porta alla schermata delle impostazioni per concederlo.
+- Su Android 13+ l'app chiede il permesso per le notifiche la prima volta che imposti un promemoria.

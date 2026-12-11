@@ -1,0 +1,227 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Generale -->
+    <string name="ok">OK</string>
+    <string name="cancel">Annulla</string>
+    <string name="create">Crea</string>
+    <string name="save">Salva</string>
+    <string name="done">Fatto</string>
+    <string name="remove">Rimuovi</string>
+    <string name="back">Indietro</string>
+    <string name="allow">Consenti</string>
+    <string name="more_options">Altre opzioni</string>
+    <string name="untitled">Senza titolo</string>
+    <string name="home">Home</string>
+
+    <!-- Azioni -->
+    <string name="open">Apri</string>
+    <string name="edit">Modifica</string>
+    <string name="rename">Rinomina</string>
+    <string name="move">Sposta</string>
+    <string name="move_to">Sposta in</string>
+    <string name="delete">Elimina</string>
+    <string name="tags">Tag</string>
+    <string name="reminder">Promemoria</string>
+
+    <!-- Browser -->
+    <string name="new_note">Nuova nota</string>
+    <string name="new_folder">Nuova cartella</string>
+    <string name="new_subfolder">Nuova sottocartella</string>
+    <string name="new_note_here">Nuova nota qui</string>
+    <string name="folder_name">Nome cartella</string>
+    <string name="note_title">Titolo</string>
+    <string name="view_tree">Vista ad albero</string>
+    <string name="view_grid">Vista a icone</string>
+    <string name="manage_tags">Gestisci tag</string>
+    <string name="settings">Impostazioni</string>
+    <string name="empty_folder">Questa cartella è vuota</string>
+    <string name="empty_folder_hint">Tocca i pulsanti in basso per creare una nota o una cartella</string>
+    <string name="delete_folder_title">Eliminare la cartella?</string>
+    <string name="delete_folder_message">\"%1$s\" e tutto il suo contenuto verranno eliminati definitivamente.</string>
+    <string name="delete_note_title">Eliminare la nota?</string>
+    <string name="delete_note_message">\"%1$s\" verrà eliminata definitivamente.</string>
+
+    <!-- Nota -->
+    <string name="editing">Modifica</string>
+    <string name="edited_at">Modificata %1$s</string>
+    <string name="note_empty">Questa nota è vuota. Tocca la matita per iniziare a scrivere.</string>
+    <string name="write_something">Scrivi qualcosa…</string>
+    <string name="list_item">Elemento</string>
+    <string name="todo_item">Da fare</string>
+    <string name="caption">Aggiungi una didascalia…</string>
+    <string name="block_text">Testo</string>
+    <string name="block_bullets">Elenco puntato</string>
+    <string name="block_numbered">Elenco numerato</string>
+    <string name="block_checklist">Lista di cose da fare</string>
+    <string name="block_image">Immagine</string>
+    <string name="block_table">Tabella</string>
+    <string name="block_file">Allegato</string>
+    <string name="move_up">Sposta su</string>
+    <string name="move_down">Sposta giù</string>
+    <string name="delete_block">Elimina blocco</string>
+    <string name="to_numbered">Converti in elenco numerato</string>
+    <string name="to_bullets">Converti in elenco puntato</string>
+    <string name="add_row">Aggiungi riga</string>
+    <string name="add_column">Aggiungi colonna</string>
+    <string name="table_row_n">Riga %1$d</string>
+    <string name="table_column_n">Colonna %1$d</string>
+    <string name="row_insert_above">Inserisci riga sopra</string>
+    <string name="row_insert_below">Inserisci riga sotto</string>
+    <string name="row_move_up">Sposta riga su</string>
+    <string name="row_move_down">Sposta riga giù</string>
+    <string name="row_delete">Elimina riga</string>
+    <string name="col_insert_left">Inserisci colonna a sinistra</string>
+    <string name="col_insert_right">Inserisci colonna a destra</string>
+    <string name="col_move_left">Sposta colonna a sinistra</string>
+    <string name="col_move_right">Sposta colonna a destra</string>
+    <string name="col_delete">Elimina colonna</string>
+    <string name="show_insert_bar">Mostra barra di inserimento</string>
+    <string name="hide_insert_bar">Nascondi barra di inserimento</string>
+    <string name="table_header">Prima riga come intestazione</string>
+    <string name="format_size">Dimensione del testo</string>
+    <string name="size_small">Piccolo</string>
+    <string name="size_normal">Normale</string>
+    <string name="size_large">Grande</string>
+    <string name="size_title">Titolo</string>
+    <string name="format_bold">Grassetto</string>
+    <string name="format_italic">Corsivo</string>
+    <string name="format_underline">Sottolineato</string>
+    <string name="format_strikethrough">Barrato</string>
+    <string name="format_text_color">Colore del testo</string>
+    <string name="format_highlight">Evidenziatore</string>
+    <string name="format_link">Link</string>
+    <string name="color_default">Colore predefinito</string>
+    <string name="color_none">Nessuna evidenziazione</string>
+    <string name="color_n">Colore %1$d</string>
+    <string name="link_add">Aggiungi link</string>
+    <string name="link_edit">Modifica link</string>
+    <string name="link_text">Testo da mostrare</string>
+    <string name="link_url">Indirizzo web</string>
+    <string name="no_app_to_open">Nessuna app trovata per aprire questo file</string>
+    <string name="import_error">Impossibile importare il file</string>
+
+    <!-- Tag -->
+    <string name="new_tag">Nuovo tag</string>
+    <string name="edit_tag">Modifica tag</string>
+    <string name="tag_name">Nome del tag</string>
+    <string name="tag_color">Colore</string>
+    <string name="no_tags">Ancora nessun tag</string>
+    <string name="no_tags_hint">Crea dei tag per organizzare le tue note, ognuno con il suo colore.</string>
+    <string name="delete_tag_title">Eliminare il tag?</string>
+    <plurals name="delete_tag_in_use">
+        <item quantity="one">Il tag \"%1$s\" è usato in %2$d nota. Eliminandolo verrà rimosso da quella nota.</item>
+        <item quantity="many">Il tag \"%1$s\" è usato in %2$d note. Eliminandolo verrà rimosso da tutte.</item>
+        <item quantity="other">Il tag \"%1$s\" è usato in %2$d note. Eliminandolo verrà rimosso da tutte.</item>
+    </plurals>
+    <plurals name="tag_note_count">
+        <item quantity="one">%d nota</item>
+        <item quantity="many">%d note</item>
+        <item quantity="other">%d note</item>
+    </plurals>
+
+    <!-- Promemoria -->
+    <string name="reminder_pick_time">Scegli l\'ora</string>
+    <string name="exact_alarm_hint">I promemoria potrebbero arrivare con qualche minuto di ritardo. Consenti le sveglie precise per orari esatti.</string>
+    <string name="notification_channel_name">Promemoria</string>
+    <string name="notification_channel_desc">Promemoria e scadenze delle tue note</string>
+    <string name="reminder_notification_text">Promemoria per questa nota</string>
+
+    <!-- Impostazioni -->
+    <string name="settings_language">Lingua</string>
+    <string name="language_system">Predefinita di sistema</string>
+    <string name="settings_view">Vista predefinita</string>
+    <string name="settings_theme">Tema</string>
+    <string name="theme_system">Predefinito di sistema</string>
+    <string name="theme_light">Chiaro</string>
+    <string name="theme_dark">Scuro</string>
+    <string name="precise_reminders">Promemoria precisi</string>
+    <string name="precise_reminders_on">Attivi</string>
+    <string name="precise_reminders_off">Disattivati: tocca per consentire</string>
+    <string name="about">Informazioni</string>
+    <string name="version">Versione %1$s</string>
+    <!-- Reminders (v2), lists, images -->
+    <string name="to_text">Converti in testo</string>
+    <string name="format_to_list">Trasforma in elenco</string>
+    <string name="image_resize">Ridimensiona immagine</string>
+    <string name="image_small">Piccola</string>
+    <string name="image_medium">Media</string>
+    <string name="image_large">Grande</string>
+    <string name="image_full">Larghezza intera</string>
+    <string name="reminders_title">Promemoria</string>
+    <string name="reminders_empty">Questa nota non ha promemoria.</string>
+    <string name="add_reminder">Aggiungi promemoria</string>
+    <string name="delete_reminder">Elimina promemoria</string>
+    <string name="reminder_done">Concluso</string>
+    <string name="reminder_new">Nuovo promemoria</string>
+    <string name="reminder_edit">Modifica promemoria</string>
+    <string name="reminder_when">Quando</string>
+    <string name="reminder_message">Testo della notifica</string>
+    <string name="reminder_message_hint">Se lo lasci vuoto, viene mostrato l\'inizio della nota.</string>
+    <string name="repeat_label">Ripeti</string>
+    <string name="repeat_opt_none">Non ripetere</string>
+    <string name="repeat_opt_daily">Ogni giorno</string>
+    <string name="repeat_opt_weekly">Ogni settimana</string>
+    <string name="repeat_opt_monthly">Ogni mese</string>
+    <string name="repeat_opt_yearly">Ogni anno</string>
+    <string name="repeat_every">Ogni</string>
+    <string name="repeat_on_days">Nei giorni</string>
+    <string name="repeat_monthly_day">Il giorno %1$d di ogni mese.</string>
+    <string name="repeat_monthly_short">Nei mesi più corti, l\'ultimo giorno del mese.</string>
+    <string name="end_label">Termina</string>
+    <string name="end_never">Mai</string>
+    <string name="end_after">Dopo</string>
+    <string name="end_on">Il</string>
+    <string name="preview_label">Prossime date</string>
+    <string name="no_future">Nessuna data futura con queste impostazioni: controlla data, ora e ripetizione.</string>
+    <string name="repeat_until">fino al %1$s</string>
+    <plurals name="repeat_daily">
+        <item quantity="one">Ogni giorno</item>
+        <item quantity="many">Ogni %1$d giorni</item>
+        <item quantity="other">Ogni %1$d giorni</item>
+    </plurals>
+    <plurals name="repeat_weekly">
+        <item quantity="one">Ogni settimana</item>
+        <item quantity="many">Ogni %1$d settimane</item>
+        <item quantity="other">Ogni %1$d settimane</item>
+    </plurals>
+    <plurals name="repeat_monthly">
+        <item quantity="one">Ogni mese il giorno %2$d</item>
+        <item quantity="many">Ogni %1$d mesi il giorno %2$d</item>
+        <item quantity="other">Ogni %1$d mesi il giorno %2$d</item>
+    </plurals>
+    <plurals name="repeat_yearly">
+        <item quantity="one">Ogni anno</item>
+        <item quantity="many">Ogni %1$d anni</item>
+        <item quantity="other">Ogni %1$d anni</item>
+    </plurals>
+    <plurals name="repeat_times">
+        <item quantity="one">%d volta</item>
+        <item quantity="many">%d volte</item>
+        <item quantity="other">%d volte</item>
+    </plurals>
+    <plurals name="unit_days">
+        <item quantity="one">giorno</item>
+        <item quantity="many">giorni</item>
+        <item quantity="other">giorni</item>
+    </plurals>
+    <plurals name="unit_weeks">
+        <item quantity="one">settimana</item>
+        <item quantity="many">settimane</item>
+        <item quantity="other">settimane</item>
+    </plurals>
+    <plurals name="unit_months">
+        <item quantity="one">mese</item>
+        <item quantity="many">mesi</item>
+        <item quantity="other">mesi</item>
+    </plurals>
+    <plurals name="unit_years">
+        <item quantity="one">anno</item>
+        <item quantity="many">anni</item>
+        <item quantity="other">anni</item>
+    </plurals>
+    <plurals name="unit_times">
+        <item quantity="one">volta</item>
+        <item quantity="many">volte</item>
+        <item quantity="other">volte</item>
+    </plurals>
+</resources>

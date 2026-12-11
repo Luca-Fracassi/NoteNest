@@ -1,0 +1,70 @@
+package com.notenest.app.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.notenest.app.ui.browser.BrowserScreen
+import com.notenest.app.ui.note.NoteScreen
+import com.notenest.app.ui.settings.SettingsScreen
+import com.notenest.app.ui.tags.TagsScreen
+
+private object Routes {
+    const val BROWSER = "browser"
+    const val NOTE = "note/{noteId}?edit={edit}"
+    const val TAGS = "tags"
+    const val SETTINGS = "settings"
+    fun note(id: Long, edit: Boolean = false) = "note/$id?edit=$edit"
+}
+
+@Composable
+fun AppNavHost(noteToOpen: Long?, onNoteOpened: () -> Unit) {
+    val nav = rememberNavController()
+
+    NavHost(navController = nav, startDestination = Routes.BROWSER) {
+        composable(Routes.BROWSER) {
+            BrowserScreen(
+                onOpenNote = { id, edit -> nav.navigate(Routes.note(id, edit)) },
+                onOpenTags = { nav.navigate(Routes.TAGS) },
+                onOpenSettings = { nav.navigate(Routes.SETTINGS) },
+            )
+        }
+        composable(
+            Routes.NOTE,
+            arguments = listOf(
+                navArgument("noteId") { type = NavType.LongType },
+                navArgument("edit") { type = NavType.BoolType; defaultValue = false },
+            ),
+        ) { entry ->
+            NoteScreen(onBack = { nav.popIfResumed(entry) })
+        }
+        composable(Routes.TAGS) { entry ->
+            TagsScreen(onBack = { nav.popIfResumed(entry) })
+        }
+        composable(Routes.SETTINGS) { entry ->
+            SettingsScreen(
+                onBack = { nav.popIfResumed(entry) },
+                onOpenTags = { nav.navigate(Routes.TAGS) },
+            )
+        }
+    }
+
+    // Placed after NavHost so that the graph is already set when navigating.
+    LaunchedEffect(noteToOpen) {
+        if (noteToOpen != null) {
+            nav.navigate(Routes.note(noteToOpen)) { launchSingleTop = true }
+            onNoteOpened()
+        }
+    }
+}
+
+/** Avoids popping twice (and leaving an empty screen) on a fast double tap. */
+private fun NavController.popIfResumed(entry: NavBackStackEntry) {
+    if (entry.lifecycle.currentState == Lifecycle.State.RESUMED) popBackStack()
+}

@@ -1,0 +1,219 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">NoteNest</string>
+
+    <!-- General -->
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="create">Create</string>
+    <string name="save">Save</string>
+    <string name="done">Done</string>
+    <string name="remove">Remove</string>
+    <string name="back">Back</string>
+    <string name="allow">Allow</string>
+    <string name="more_options">More options</string>
+    <string name="untitled">Untitled</string>
+    <string name="home">Home</string>
+
+    <!-- Item actions -->
+    <string name="open">Open</string>
+    <string name="edit">Edit</string>
+    <string name="rename">Rename</string>
+    <string name="move">Move</string>
+    <string name="move_to">Move to</string>
+    <string name="delete">Delete</string>
+    <string name="tags">Tags</string>
+    <string name="reminder">Reminder</string>
+
+    <!-- Browser -->
+    <string name="new_note">New note</string>
+    <string name="new_folder">New folder</string>
+    <string name="new_subfolder">New subfolder</string>
+    <string name="new_note_here">New note here</string>
+    <string name="folder_name">Folder name</string>
+    <string name="note_title">Title</string>
+    <string name="view_tree">Tree view</string>
+    <string name="view_grid">Icon view</string>
+    <string name="manage_tags">Manage tags</string>
+    <string name="settings">Settings</string>
+    <string name="empty_folder">This folder is empty</string>
+    <string name="empty_folder_hint">Tap the buttons below to create a note or a folder</string>
+    <string name="delete_folder_title">Delete folder?</string>
+    <string name="delete_folder_message">\"%1$s\" and everything inside it will be permanently deleted.</string>
+    <string name="delete_note_title">Delete note?</string>
+    <string name="delete_note_message">\"%1$s\" will be permanently deleted.</string>
+
+    <!-- Note -->
+    <string name="editing">Editing</string>
+    <string name="edited_at">Edited %1$s</string>
+    <string name="note_empty">This note is empty. Tap the pencil to start writing.</string>
+    <string name="write_something">Write something…</string>
+    <string name="list_item">List item</string>
+    <string name="todo_item">To-do</string>
+    <string name="caption">Add a caption…</string>
+    <string name="block_text">Text</string>
+    <string name="block_bullets">Bulleted list</string>
+    <string name="block_numbered">Numbered list</string>
+    <string name="block_checklist">To-do list</string>
+    <string name="block_image">Image</string>
+    <string name="block_table">Table</string>
+    <string name="block_file">Attachment</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="delete_block">Delete block</string>
+    <string name="to_numbered">Convert to numbered list</string>
+    <string name="to_bullets">Convert to bulleted list</string>
+    <string name="add_row">Add row</string>
+    <string name="add_column">Add column</string>
+    <string name="table_row_n">Row %1$d</string>
+    <string name="table_column_n">Column %1$d</string>
+    <string name="row_insert_above">Insert row above</string>
+    <string name="row_insert_below">Insert row below</string>
+    <string name="row_move_up">Move row up</string>
+    <string name="row_move_down">Move row down</string>
+    <string name="row_delete">Delete row</string>
+    <string name="col_insert_left">Insert column left</string>
+    <string name="col_insert_right">Insert column right</string>
+    <string name="col_move_left">Move column left</string>
+    <string name="col_move_right">Move column right</string>
+    <string name="col_delete">Delete column</string>
+    <string name="show_insert_bar">Show insert bar</string>
+    <string name="hide_insert_bar">Hide insert bar</string>
+    <string name="table_header">First row as header</string>
+    <string name="format_size">Text size</string>
+    <string name="size_small">Small</string>
+    <string name="size_normal">Normal</string>
+    <string name="size_large">Large</string>
+    <string name="size_title">Title</string>
+    <string name="format_bold">Bold</string>
+    <string name="format_italic">Italic</string>
+    <string name="format_underline">Underline</string>
+    <string name="format_strikethrough">Strikethrough</string>
+    <string name="format_text_color">Text color</string>
+    <string name="format_highlight">Highlight</string>
+    <string name="format_link">Link</string>
+    <string name="color_default">Default color</string>
+    <string name="color_none">No highlight</string>
+    <string name="color_n">Color %1$d</string>
+    <string name="link_add">Add link</string>
+    <string name="link_edit">Edit link</string>
+    <string name="link_text">Text to show</string>
+    <string name="link_url">Web address</string>
+    <string name="no_app_to_open">No app found to open this file</string>
+    <string name="import_error">Could not import the file</string>
+
+    <!-- Tags -->
+    <string name="new_tag">New tag</string>
+    <string name="edit_tag">Edit tag</string>
+    <string name="tag_name">Tag name</string>
+    <string name="tag_color">Color</string>
+    <string name="no_tags">No tags yet</string>
+    <string name="no_tags_hint">Create tags to organize your notes, each with its own color.</string>
+    <string name="delete_tag_title">Delete tag?</string>
+    <plurals name="delete_tag_in_use">
+        <item quantity="one">The tag \"%1$s\" is used in %2$d note. Deleting it will remove it from that note.</item>
+        <item quantity="other">The tag \"%1$s\" is used in %2$d notes. Deleting it will remove it from all of them.</item>
+    </plurals>
+    <plurals name="tag_note_count">
+        <item quantity="one">%d note</item>
+        <item quantity="other">%d notes</item>
+    </plurals>
+
+    <!-- Reminders -->
+    <string name="reminder_pick_time">Pick a time</string>
+    <string name="exact_alarm_hint">Reminders may arrive a few minutes late. Allow precise alarms for exact timing.</string>
+    <string name="notification_channel_name">Reminders</string>
+    <string name="notification_channel_desc">Reminders and deadlines of your notes</string>
+    <string name="reminder_notification_text">Reminder for this note</string>
+
+    <!-- Settings -->
+    <string name="settings_language">Language</string>
+    <string name="language_system">System default</string>
+    <string name="language_en" translatable="false">English</string>
+    <string name="language_it" translatable="false">Italiano</string>
+    <string name="settings_view">Default view</string>
+    <string name="settings_theme">Theme</string>
+    <string name="theme_system">System default</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="precise_reminders">Precise reminders</string>
+    <string name="precise_reminders_on">Enabled</string>
+    <string name="precise_reminders_off">Disabled: tap to allow</string>
+    <string name="about">About</string>
+    <string name="version">Version %1$s</string>
+    <!-- Reminders (v2), lists, images -->
+    <string name="to_text">Convert to text</string>
+    <string name="format_to_list">Turn into a list</string>
+    <string name="image_resize">Resize image</string>
+    <string name="image_small">Small</string>
+    <string name="image_medium">Medium</string>
+    <string name="image_large">Large</string>
+    <string name="image_full">Full width</string>
+    <string name="reminders_title">Reminders</string>
+    <string name="reminders_empty">This note has no reminders.</string>
+    <string name="add_reminder">Add reminder</string>
+    <string name="delete_reminder">Delete reminder</string>
+    <string name="reminder_done">Finished</string>
+    <string name="reminder_new">New reminder</string>
+    <string name="reminder_edit">Edit reminder</string>
+    <string name="reminder_when">When</string>
+    <string name="reminder_message">Notification text</string>
+    <string name="reminder_message_hint">If you leave it empty, the beginning of the note is shown.</string>
+    <string name="repeat_label">Repeat</string>
+    <string name="repeat_opt_none">Don\'t repeat</string>
+    <string name="repeat_opt_daily">Daily</string>
+    <string name="repeat_opt_weekly">Weekly</string>
+    <string name="repeat_opt_monthly">Monthly</string>
+    <string name="repeat_opt_yearly">Yearly</string>
+    <string name="repeat_every">Every</string>
+    <string name="repeat_on_days">On</string>
+    <string name="repeat_monthly_day">On day %1$d of the month.</string>
+    <string name="repeat_monthly_short">In shorter months, on their last day.</string>
+    <string name="end_label">Ends</string>
+    <string name="end_never">Never</string>
+    <string name="end_after">After</string>
+    <string name="end_on">On</string>
+    <string name="preview_label">Next dates</string>
+    <string name="no_future">No future date with these settings: check date, time and repeat.</string>
+    <string name="repeat_until">until %1$s</string>
+    <plurals name="repeat_daily">
+        <item quantity="one">Every day</item>
+        <item quantity="other">Every %1$d days</item>
+    </plurals>
+    <plurals name="repeat_weekly">
+        <item quantity="one">Every week</item>
+        <item quantity="other">Every %1$d weeks</item>
+    </plurals>
+    <plurals name="repeat_monthly">
+        <item quantity="one">Every month on day %2$d</item>
+        <item quantity="other">Every %1$d months on day %2$d</item>
+    </plurals>
+    <plurals name="repeat_yearly">
+        <item quantity="one">Every year</item>
+        <item quantity="other">Every %1$d years</item>
+    </plurals>
+    <plurals name="repeat_times">
+        <item quantity="one">%d time</item>
+        <item quantity="other">%d times</item>
+    </plurals>
+    <plurals name="unit_days">
+        <item quantity="one">day</item>
+        <item quantity="other">days</item>
+    </plurals>
+    <plurals name="unit_weeks">
+        <item quantity="one">week</item>
+        <item quantity="other">weeks</item>
+    </plurals>
+    <plurals name="unit_months">
+        <item quantity="one">month</item>
+        <item quantity="other">months</item>
+    </plurals>
+    <plurals name="unit_years">
+        <item quantity="one">year</item>
+        <item quantity="other">years</item>
+    </plurals>
+    <plurals name="unit_times">
+        <item quantity="one">time</item>
+        <item quantity="other">times</item>
+    </plurals>
+</resources>

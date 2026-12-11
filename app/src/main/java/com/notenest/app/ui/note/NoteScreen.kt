@@ -1,0 +1,400 @@
+package com.notenest.app.ui.note
+
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.material.icons.outlined.AddBox
+import androidx.compose.material3.FilledTonalIconToggleButton
+import androidx.compose.material3.Surface
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
+import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
+import androidx.compose.material.icons.outlined.FormatListNumbered
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.notenest.app.R
+import com.notenest.app.model.FileBlock
+import com.notenest.app.model.isBlank
+import com.notenest.app.ui.AppViewModels
+import com.notenest.app.ui.components.ConfirmDialog
+import com.notenest.app.ui.components.FocusOnRequest
+import com.notenest.app.ui.components.MoveDialog
+import com.notenest.app.ui.components.PlainTextField
+import com.notenest.app.ui.components.NoteRemindersDialog
+import com.notenest.app.ui.components.TagPickerDialog
+import com.notenest.app.ui.components.TagRow
+import com.notenest.app.ui.components.rememberWhenFormatter
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.outlined.Repeat
+import java.time.Instant
+import java.time.ZoneId
+import com.notenest.app.util.openWithExternalApp
+import com.notenest.app.util.rememberDateTimeFormatter
+
+private enum class NoteDialog { TAGS, REMINDER, MOVE, DELETE }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NoteScreen(
+    onBack: () -> Unit,
+    vm: NoteViewModel = viewModel(factory = AppViewModels.Factory),
+) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val allTags by vm.allTags.collectAsStateWithLifecycle()
+    val allFolders by vm.allFolders.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var dialog by remember { mutableStateOf<NoteDialog?>(null) }
+    var viewerPath by remember { mutableStateOf<String?>(null) }
+    var menuOpen by remember { mutableStateOf(false) }
+    val blockBarVisible by vm.blockBarVisible.collectAsStateWithLifecycle()
+    var linkDialogOpen by remember { mutableStateOf(false) }
+
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
+        if (uris.isNotEmpty()) vm.addImages(uris)
+    }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) vm.addFiles(uris)
+    }
+    val openFile: (FileBlock) -> Unit = { openWithExternalApp(context, vm.uriFor(it.path), it.mimeType) }
+
+    LaunchedEffect(Unit) {
+        vm.importErrors.collect { Toast.makeText(context, R.string.import_error, Toast.LENGTH_SHORT).show() }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.save() }
+    // Leaving an empty draft goes straight back to the list (the empty note is discarded).
+    val leaveEditing = { if (vm.isDraftBlank()) onBack() else vm.finishEditing() }
+    BackHandler(enabled = vm.isEditing) { leaveEditing() }
+    if (state is NoteState.Missing) {
+        LaunchedEffect(Unit) { onBack() }
+        return
+    }
+    val ui = (state as? NoteState.Loaded)?.ui
+
+    Scaffold(
+        topBar = {
+          Column {
+            TopAppBar(
+                title = { if (vm.isEditing) Text(stringResource(R.string.editing)) },
+                navigationIcon = {
+                    IconButton(onClick = { if (vm.isEditing) leaveEditing() else onBack() }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
+                    }
+                },
+                actions = {
+                    if (vm.isEditing) {
+                        // Shows / hides the bar for inserting blocks; it stays at the top, never under the keyboard.
+                        FilledTonalIconToggleButton(checked = blockBarVisible, onCheckedChange = vm::setBlockBarVisible) {
+                            Icon(
+                                Icons.Outlined.AddBox,
+                                stringResource(if (blockBarVisible) R.string.hide_insert_bar else R.string.show_insert_bar),
+                            )
+                        }
+                        IconButton(onClick = leaveEditing) { Icon(Icons.Filled.Check, stringResource(R.string.done)) }
+                    } else if (ui != null) {
+                        IconButton(onClick = { dialog = NoteDialog.REMINDER }) {
+                            Icon(Icons.Outlined.Alarm, stringResource(R.string.reminder))
+                        }
+                        IconButton(onClick = { dialog = NoteDialog.TAGS }) {
+                            Icon(Icons.AutoMirrored.Outlined.Label, stringResource(R.string.tags))
+                        }
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(Icons.Filled.MoreVert, stringResource(R.string.more_options))
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.move)) },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, null) },
+                                onClick = { menuOpen = false; dialog = NoteDialog.MOVE },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) },
+                                leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                                onClick = { menuOpen = false; dialog = NoteDialog.DELETE },
+                            )
+                        }
+                    }
+                },
+            )
+            val richState = if (vm.isEditing) vm.activeRichState() else null
+            AnimatedVisibility(visible = vm.isEditing && blockBarVisible) {
+                EditToolbar(onAdd = { type ->
+                    when (type) {
+                        NewBlockType.IMAGE -> imagePicker.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                        NewBlockType.FILE -> filePicker.launch(arrayOf("*/*"))
+                        else -> vm.addBlock(type)
+                    }
+                })
+            }
+            // Formatting tools for the text block being edited.
+            AnimatedVisibility(visible = richState != null) {
+                if (richState != null) TextFormatBar(richState, onLink = { linkDialogOpen = true }, onToList = vm::convertSelectionToList)
+            }
+          }
+        },
+        floatingActionButton = {
+            if (!vm.isEditing && ui != null) {
+                FloatingActionButton(onClick = vm::startEditing) { Icon(Icons.Filled.Edit, stringResource(R.string.edit)) }
+            }
+        },
+    ) { padding ->
+        Column(
+            Modifier
+                .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding()
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+        ) {
+            if (vm.isEditing) {
+                NoteEditor(vm, openFile)
+            } else if (ui != null) {
+                NoteReader(
+                    ui = ui,
+                    vm = vm,
+                    onTagsClick = { dialog = NoteDialog.TAGS },
+                    onReminderClick = { dialog = NoteDialog.REMINDER },
+                    onImageClick = { viewerPath = it },
+                    onFileClick = openFile,
+                )
+            }
+            Spacer(Modifier.height(96.dp))
+        }
+    }
+
+    viewerPath?.let { path -> ImageViewerDialog(vm.fileFor(path), onDismiss = { viewerPath = null }) }
+    if (linkDialogOpen) {
+        val target = vm.activeRichState()
+        if (target != null) LinkDialog(target, onDismiss = { linkDialogOpen = false })
+        else LaunchedEffect(Unit) { linkDialogOpen = false }
+    }
+
+    if (ui != null) {
+        val close = { dialog = null }
+        when (dialog) {
+            null -> Unit
+            NoteDialog.TAGS -> TagPickerDialog(
+                allTags = allTags,
+                selected = ui.tags.map { it.id }.toSet(),
+                onDismiss = close,
+                onConfirm = { vm.setTags(it); close() },
+                onCreateTag = vm::createTag,
+            )
+            NoteDialog.REMINDER -> NoteRemindersDialog(
+                noteId = ui.note.id,
+                reminders = ui.reminders,
+                onSave = vm::saveReminder,
+                onDelete = vm::deleteReminder,
+                onDismiss = close,
+            )
+            NoteDialog.MOVE -> MoveDialog(
+                folders = allFolders,
+                movingFolderId = null,
+                currentParentId = ui.note.folderId,
+                onDismiss = close,
+                onMove = { vm.move(it); close() },
+            )
+            NoteDialog.DELETE -> ConfirmDialog(
+                title = stringResource(R.string.delete_note_title),
+                message = stringResource(R.string.delete_note_message, ui.note.title.ifBlank { stringResource(R.string.untitled) }),
+                confirmLabel = stringResource(R.string.delete),
+                onDismiss = close,
+                onConfirm = { close(); vm.delete(onDone = onBack) },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NoteReader(
+    ui: NoteUi,
+    vm: NoteViewModel,
+    onTagsClick: () -> Unit,
+    onReminderClick: () -> Unit,
+    onImageClick: (String) -> Unit,
+    onFileClick: (FileBlock) -> Unit,
+) {
+    val formatDate = rememberDateTimeFormatter()
+    Text(
+        ui.note.title.ifBlank { stringResource(R.string.untitled) },
+        style = MaterialTheme.typography.headlineMedium,
+        color = if (ui.note.title.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+    )
+    Spacer(Modifier.height(8.dp))
+    if (ui.tags.isNotEmpty()) {
+        TagRow(ui.tags, modifier = Modifier.clickable(onClick = onTagsClick))
+        Spacer(Modifier.height(8.dp))
+    }
+    // One chip per reminder still to come; tapping opens the list of reminders.
+    val upcoming = ui.reminders.filter { it.nextAt != null }
+    if (upcoming.isNotEmpty()) {
+        val formatWhen = rememberWhenFormatter()
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            upcoming.forEach { r ->
+                AssistChip(
+                    onClick = onReminderClick,
+                    label = { Text(formatWhen(Instant.ofEpochMilli(r.nextAt!!).atZone(ZoneId.systemDefault()).toLocalDateTime())) },
+                    leadingIcon = { Icon(Icons.Outlined.Alarm, null, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = if (r.isRecurring) {
+                        { Icon(Icons.Outlined.Repeat, stringResource(R.string.repeat_label), modifier = Modifier.size(18.dp)) }
+                    } else null,
+                    colors = AssistChipDefaults.assistChipColors(leadingIconContentColor = MaterialTheme.colorScheme.tertiary),
+                )
+            }
+        }
+    }
+    Text(
+        stringResource(R.string.edited_at, formatDate(ui.note.updatedAt)),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(20.dp))
+
+    if (ui.blocks.all { it.isBlank() }) {
+        Text(
+            stringResource(R.string.note_empty),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ui.blocks.forEach { block ->
+            key(block.id) {
+                BlockView(
+                    block = block,
+                    fileFor = vm::fileFor,
+                    onToggleItem = vm::toggleSavedItem,
+                    onImageClick = onImageClick,
+                    onFileClick = onFileClick,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoteEditor(vm: NoteViewModel, onFileClick: (FileBlock) -> Unit) {
+    val titleRequester = remember { FocusRequester() }
+    PlainTextField(
+        value = vm.title,
+        onValueChange = { value ->
+            if ('\n' in value) {
+                vm.updateTitle(value.replace("\n", ""))
+                vm.firstFocusTarget()?.let(vm::requestFocus)
+            } else {
+                vm.updateTitle(value)
+            }
+        },
+        placeholder = stringResource(R.string.note_title),
+        textStyle = MaterialTheme.typography.headlineMedium,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        modifier = Modifier
+            .fillMaxWidth()
+            .focusRequester(titleRequester)
+            .onFocusChanged { if (it.isFocused) vm.onBlockFocused(null) }
+            .padding(vertical = 8.dp),
+    )
+    FocusOnRequest(TITLE_FOCUS_ID, vm.focusRequest, titleRequester, vm::consumeFocus)
+    Spacer(Modifier.height(12.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val count = vm.blocks.size
+        vm.blocks.forEachIndexed { index, block ->
+            key(block.id) { BlockEditor(block, index, count, vm, onFileClick) }
+        }
+    }
+}
+
+private data class ToolbarEntry(val type: NewBlockType, val icon: ImageVector, val label: Int)
+
+private val ToolbarEntries = listOf(
+    ToolbarEntry(NewBlockType.TEXT, Icons.Outlined.TextFields, R.string.block_text),
+    ToolbarEntry(NewBlockType.BULLETS, Icons.AutoMirrored.Outlined.FormatListBulleted, R.string.block_bullets),
+    ToolbarEntry(NewBlockType.NUMBERED, Icons.Outlined.FormatListNumbered, R.string.block_numbered),
+    ToolbarEntry(NewBlockType.CHECKLIST, Icons.Outlined.Checklist, R.string.block_checklist),
+    ToolbarEntry(NewBlockType.IMAGE, Icons.Outlined.Image, R.string.block_image),
+    ToolbarEntry(NewBlockType.TABLE, Icons.Outlined.TableChart, R.string.block_table),
+    ToolbarEntry(NewBlockType.FILE, Icons.Outlined.AttachFile, R.string.block_file),
+)
+
+/** Inserts a new block after the one being edited. */
+@Composable
+private fun EditToolbar(onAdd: (NewBlockType) -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ToolbarEntries.forEach { entry ->
+                IconButton(onClick = { onAdd(entry.type) }) {
+                    Icon(entry.icon, contentDescription = stringResource(entry.label))
+                }
+            }
+        }
+    }
+}
