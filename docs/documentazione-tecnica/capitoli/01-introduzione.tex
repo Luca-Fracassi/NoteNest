@@ -1,0 +1,120 @@
+% =============================================================================
+\chapter{Introduzione}
+\label{cap:introduzione}
+% =============================================================================
+
+\begin{panoramica}
+NoteNest è un'app Android per scrivere e organizzare note e appunti. Le note vivono in
+\emph{cartelle e sottocartelle}, come i file di un computer, e ciascuna nota è composta da
+\emph{blocchi} liberamente combinabili: testo formattato, elenchi, liste di cose da fare,
+immagini, tabelle e file allegati. Ogni nota può avere \emph{tag} colorati e uno o più
+\emph{promemoria}, anche ripetuti, che arrivano come notifiche e possono comparire nel
+calendario del telefono (per esempio Google Calendar). Tutti i dati restano sul dispositivo:
+l'app non usa server né account propri.
+\end{panoramica}
+
+Questo documento descrive in modo completo come funziona NoteNest, sia dal punto di vista di
+chi la usa sia dal punto di vista di chi ne sviluppa il codice. Ogni capitolo e ogni argomento
+segue la stessa struttura:
+\begin{enumerate}
+  \item un riquadro \textbf{«In breve»} che spiega l'argomento ad alto livello, senza
+        presupporre conoscenze tecniche;
+  \item una parte di \textbf{dettagli tecnici}, introdotta dall'intestazione
+        \textsf{\small\color{nngrey}DETTAGLI TECNICI}, che entra nel codice: classi, algoritmi,
+        strutture dati, casi limite e motivazioni delle scelte.
+\end{enumerate}
+Chi vuole solo capire \emph{cosa} fa l'app può limitarsi ai riquadri; chi deve modificare il
+codice trova nei dettagli il \emph{come} e il \emph{perché}.
+
+% -----------------------------------------------------------------------------
+\section{Le funzionalità in sintesi}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+L'app si apre sull'elenco di cartelle e note. Da lì si creano cartelle e note, si spostano,
+si rinominano e si eliminano. Una nota si apre in lettura; con la matita si passa alla
+modifica, dove si aggiungono blocchi, si formatta il testo e si può annullare o ripetere ogni
+passo. Le modifiche si salvano da sole.
+\end{panoramica}
+
+\dettagli
+La tabella seguente elenca le funzionalità e il capitolo in cui sono descritte.
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{4.2cm} >{\raggedright\arraybackslash}p{8.6cm} c}
+\toprule
+\textbf{Funzionalità} & \textbf{Cosa permette di fare} & \textbf{Cap.} \\
+\midrule
+\endhead
+Cartelle e sottocartelle & Gerarchia senza limiti pratici di profondità; vista ad
+  \emph{albero} (cartelle che si espandono sul posto) o a \emph{icone} (griglia con percorso
+  cliccabile). & \ref{cap:cartelle} \\
+Menu a pressione prolungata & Apri, Modifica, Rinomina, Sposta, Tag, Promemoria, Elimina; per
+  le cartelle anche «Nuova nota qui» e «Nuova sottocartella». & \ref{cap:cartelle} \\
+Note a blocchi & Testo, elenco puntato, elenco numerato, lista di cose da fare, immagine,
+  tabella, allegato, in qualunque ordine e quantità. & \ref{cap:blocchi} \\
+Lettura e modifica & La nota si apre in sola lettura; le liste di cose da fare si spuntano
+  anche in lettura; salvataggio automatico; una nota nuova lasciata vuota viene scartata. &
+  \ref{cap:lettura-modifica} \\
+Testo formattato & Dimensione, grassetto, corsivo, sottolineato, barrato, colore,
+  evidenziatore, link. & \ref{cap:testo} \\
+Annulla / Ripeti & La digitazione è raggruppata a ogni pausa; ogni modifica strutturale è un
+  passo. & \ref{cap:annulla-versioni} \\
+Cronologia versioni & Le ultime 30 versioni di ogni nota, consultabili e ripristinabili. &
+  \ref{cap:annulla-versioni} \\
+Tag & Etichette con nome e colore; gestione centralizzata con conteggio delle note. &
+  \ref{cap:tag} \\
+Promemoria & Più promemoria per nota, con testo personalizzabile e ripetizioni giornaliere,
+  settimanali, mensili o annuali. & \ref{cap:promemoria} \\
+Calendario & Ogni promemoria può diventare un evento nel calendario del telefono, con la
+  stessa ripetizione. & \ref{cap:calendario} \\
+Tema e lingua & Tema chiaro/scuro/di sistema; inglese e italiano. & \ref{cap:impostazioni} \\
+\bottomrule
+\end{longtable}
+
+% -----------------------------------------------------------------------------
+\section{Stato del progetto}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Il documento descrive la versione \textbf{0.3.3} dell'app. Il codice è scritto in Kotlin con
+le librerie moderne di Android (Jetpack Compose per l'interfaccia, Room per il database) ed è
+coperto da test automatici che girano senza emulatore.
+\end{panoramica}
+
+\dettagli
+\begin{itemize}
+  \item \textbf{Identificativo dell'applicazione}: \code{com.notenest.app}.
+  \item \textbf{Versione}: \code{versionName = "0.3.3"}, \code{versionCode = 6}
+        (file \file{app/build.gradle.kts}).
+  \item \textbf{Android supportati}: dalla versione 8.0 (API 26, \code{minSdk}) alla 15
+        (API 35, \code{targetSdk} e \code{compileSdk}).
+  \item \textbf{Dimensione del codice}: circa 6\,600 righe di Kotlin nell'app e circa 540
+        righe di test, più circa 490 righe di testi tradotti (inglese e italiano).
+  \item \textbf{Schema del database}: versione 3, con migrazioni dalle versioni 1 e 2.
+  \item La storia delle versioni dell'app è riassunta nell'appendice~\ref{app:storia}.
+\end{itemize}
+
+\begin{nota}
+Il codice è in evoluzione (un altro agente ci sta lavorando in parallelo). I riferimenti a
+file, classi e numeri di riga valgono per il commit \code{70336d7}; i concetti e
+l'architettura descritti cambiano molto più lentamente dei dettagli.
+\end{nota}
+
+% -----------------------------------------------------------------------------
+\section{Convenzioni usate nel documento}
+% -----------------------------------------------------------------------------
+
+\begin{itemize}
+  \item I nomi di classi, funzioni, campi e costanti sono scritti in \code{carattere
+        monospaziato}; i percorsi dei file in \file{blu monospaziato}, relativi alla radice del
+        repository.
+  \item Il codice sorgente Kotlin si trova in
+        \file{app/src/main/java/com/notenest/app/}; nel testo si omette spesso questo prefisso
+        (per esempio \file{data/NoteRepository.kt}).
+  \item I testi dell'interfaccia sono citati in italiano tra virgolette basse («Gestisci
+        tag»); nel codice sono risorse in \file{res/values/strings.xml} (inglese) e
+        \file{res/values-it/strings.xml} (italiano).
+  \item I riquadri arancioni («Nota») segnalano casi limite, scelte non ovvie o insidie.
+  \item Gli orari sono in millisecondi dall'\emph{epoch} Unix (1\textsuperscript{o} gennaio
+        1970 UTC) quando sono salvati nel database, come è abitudine su Android.
+\end{itemize}

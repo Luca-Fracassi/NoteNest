@@ -1,0 +1,331 @@
+% =============================================================================
+\chapter{Architettura generale}
+\label{cap:architettura}
+% =============================================================================
+
+\begin{panoramica}
+NoteNest è organizzata a \emph{strati}, come quasi tutte le app Android moderne. In alto ci
+sono le \textbf{schermate}, che disegnano l'interfaccia e raccolgono i tocchi dell'utente. Sotto
+ci sono i \textbf{ViewModel}, che tengono lo stato di ogni schermata e decidono cosa fare. Più in
+basso il \textbf{repository}, un unico punto di accesso ai dati che coordina il database, i file
+allegati, gli allarmi dei promemoria e il calendario. Alla base ci sono i servizi di Android:
+il database SQLite, la memoria privata dell'app, il gestore delle sveglie, le notifiche e il
+calendario di sistema. I dati scorrono verso l'alto in modo \emph{reattivo}: quando il database
+cambia, le schermate interessate si aggiornano da sole.
+\end{panoramica}
+
+\dettagli
+
+\begin{figure}[ht]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[node distance=6mm and 4mm]
+  % Strato UI
+  \node[box, minimum width=3.0cm] (browser) {BrowserScreen\\\scriptsize cartelle e note};
+  \node[box, minimum width=3.0cm, right=of browser] (note) {NoteScreen\\\scriptsize lettura/modifica};
+  \node[box, minimum width=2.3cm, right=of note] (tags) {TagsScreen};
+  \node[box, minimum width=2.3cm, right=of tags] (settings) {SettingsScreen};
+  % ViewModel
+  \node[boxo, minimum width=3.0cm, below=of browser] (bvm) {BrowserViewModel};
+  \node[boxo, minimum width=3.0cm, below=of note] (nvm) {NoteViewModel};
+  \node[boxo, minimum width=2.3cm, below=of tags] (tvm) {TagsViewModel};
+  \node[boxg, minimum width=2.3cm, below=of settings] (ss) {SettingsStore\\\scriptsize preferenze};
+  % Repository
+  \node[box, fill=nnblue!25, minimum width=9.6cm, below=12mm of nvm, xshift=1.3cm] (repo)
+       {\textbf{NoteRepository}\\\scriptsize unico punto di accesso ai dati};
+  % Servizi
+  \node[boxg, below=12mm of repo.south west, anchor=north west, xshift=-1.9cm, minimum width=2.6cm] (db)
+       {AppDatabase\\\scriptsize Room / SQLite};
+  \node[boxg, right=of db, minimum width=2.6cm] (files) {AttachmentStorage\\\scriptsize file privati};
+  \node[boxg, right=of files, minimum width=2.6cm] (alarm) {ReminderScheduler\\\scriptsize AlarmManager};
+  \node[boxg, right=of alarm, minimum width=2.6cm] (cal) {CalendarSync\\\scriptsize CalendarContract};
+  % Ricevitori
+  \node[boxo, below=8mm of alarm, minimum width=2.6cm] (recv) {ReminderReceiver\\BootReceiver};
+  \node[boxg, left=of recv, minimum width=2.6cm] (notif) {NotificationHelper};
+
+  \foreach \a/\b in {browser/bvm, note/nvm, tags/tvm, settings/ss}
+    \draw[arr] (\a) -- (\b);
+  \draw[arr] (bvm.south) -- (bvm.south |- repo.north);
+  \draw[arr] (nvm.south) -- (nvm.south |- repo.north);
+  \draw[arr] (tvm.south) -- (tvm.south |- repo.north);
+  \foreach \t in {db, files, alarm, cal}
+    \draw[arr] (repo.south -| \t.north) -- (\t.north);
+  \draw[arr] (alarm) -- node[lbl, right] {sveglia} (recv);
+  \draw[arr] (recv) -- (notif);
+  \draw[arr, dashed] (recv.east) -- ++(3.4,0) |- node[lbl, pos=0.25, right] {riprogramma} (repo.east);
+
+  \begin{scope}[on background layer]
+    \node[fit=(browser)(settings), draw=nngrey!50, dashed, rounded corners, inner sep=5pt,
+      label={[lbl]left:UI\\Compose}] {};
+    \node[fit=(bvm)(ss), draw=nngrey!50, dashed, rounded corners, inner sep=5pt,
+      label={[lbl]left:Stato}] {};
+    \node[fit=(db)(cal), draw=nngrey!50, dashed, rounded corners, inner sep=5pt,
+      label={[lbl]left:Servizi}] {};
+  \end{scope}
+\end{tikzpicture}%
+}
+\caption{Gli strati dell'app e le dipendenze principali (le frecce indicano «usa»).}
+\label{fig:architettura}
+\end{figure}
+
+\subsection*{Principi seguiti dal codice}
+\begin{itemize}
+  \item \textbf{Una sola Activity}: \code{MainActivity} ospita tutte le schermate, che sono
+        funzioni \code{@Composable} collegate da Navigation Compose
+        (\S\ref{sec:navigazione}).
+  \item \textbf{Flusso di dati unidirezionale}: il database espone dei \code{Flow}; i
+        ViewModel li trasformano in \code{StateFlow} di stato per la UI; le schermate li
+        osservano con \code{collectAsStateWithLifecycle()} e inviano gli eventi al ViewModel con
+        semplici chiamate di funzione.
+  \item \textbf{Dipendenze iniettate a mano}: niente Hilt o Dagger, ma un piccolo contenitore
+        \code{AppContainer} creato all'avvio (\S\ref{sec:avvio}).
+  \item \textbf{Dati immutabili}: entità del database e blocchi delle note sono
+        \code{data class} immutabili; ogni modifica crea una copia con \code{copy(...)}. Questo
+        semplifica annulla/ripeti e i confronti «è cambiato qualcosa?».
+  \item \textbf{Tutto locale}: nessuna rete; l'unico scambio con l'esterno è il calendario di
+        sistema, che Android sincronizza per conto suo.
+\end{itemize}
+
+% -----------------------------------------------------------------------------
+\section{Tecnologie e librerie}
+\label{sec:tecnologie}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+L'app è scritta interamente in Kotlin. L'interfaccia usa Jetpack Compose con lo stile
+Material~3; i dati sono salvati con Room, la libreria ufficiale di Android per SQLite. Poche
+librerie esterne coprono compiti specifici: mostrare immagini, salvare il contenuto delle note
+in formato JSON, modificare testo formattato.
+\end{panoramica}
+
+\dettagli
+Le versioni sono centralizzate nel \emph{version catalog} \file{gradle/libs.versions.toml}.
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{4.4cm} l >{\raggedright\arraybackslash}p{7.2cm}}
+\toprule
+\textbf{Componente} & \textbf{Versione} & \textbf{Uso nell'app} \\
+\midrule
+\endhead
+Kotlin & 2.0.21 & Linguaggio di tutto il codice. \\
+Android Gradle Plugin & 8.7.3 & Build (Gradle 8.14.3 tramite wrapper). \\
+KSP & 2.0.21-1.0.28 & Generazione del codice di Room. \\
+Compose BOM & 2024.12.01 & Interfaccia: \code{ui}, \code{material3}, icone estese. \\
+Activity Compose & 1.9.3 & \code{setContent}, selettori di file e permessi. \\
+AppCompat & 1.7.0 & Lingua per-app e tema giorno/notte. \\
+Lifecycle & 2.8.7 & ViewModel, \code{collectAsStateWithLifecycle}, eventi di ciclo di vita. \\
+Navigation Compose & 2.8.5 & Navigazione fra le schermate. \\
+Room & 2.6.1 & Database SQLite con DAO, relazioni e migrazioni. \\
+kotlinx.serialization & 1.7.3 & Contenuto delle note salvato come JSON di blocchi. \\
+Coil & 2.7.0 & Caricamento delle immagini (\code{AsyncImage}). \\
+Compose Rich Editor & 1.0.0-rc10 & Editor di testo formattato, con import/export HTML. \\
+JUnit / Robolectric & 4.13.2 / 4.14.1 & Test locali, anche con API Android simulate. \\
+\bottomrule
+\end{longtable}
+
+% -----------------------------------------------------------------------------
+\section{Organizzazione del codice}
+\label{sec:package}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Il codice è diviso in cartelle (\emph{package}) per responsabilità: i dati, il modello delle
+note, i promemoria, il calendario e l'interfaccia, quest'ultima a sua volta divisa per
+schermata.
+\end{panoramica}
+
+\dettagli
+\begin{longtable}{>{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{10.2cm}}
+\toprule
+\textbf{Package} & \textbf{Contenuto} \\
+\midrule
+\endhead
+\code{(radice)} & \code{NoteNestApp} (classe \code{Application} e contenitore delle
+  dipendenze), \code{MainActivity}. \\
+\code{data} & Entità e DAO di Room, \code{AppDatabase} con le migrazioni,
+  \code{NoteRepository}, \code{AttachmentStorage} (file), \code{SettingsStore}
+  (preferenze). \\
+\code{model} & Modello puro, senza dipendenze Android: blocchi delle note e codifica JSON
+  (\code{Blocks.kt}), regole di ripetizione (\code{Recurrence.kt}), pila annulla/ripeti
+  (\code{UndoHistory.kt}). \\
+\code{reminder} & Programmazione delle sveglie, ricevitori di sistema, notifiche. \\
+\code{calendar} & Scrittura degli eventi nel calendario del dispositivo. \\
+\code{util} & Formattazione di date e apertura/condivisione di file con app esterne. \\
+\code{ui} & Grafo di navigazione (\code{AppNavHost}) e fabbrica dei ViewModel
+  (\code{AppViewModels}). \\
+\code{ui.browser} & Schermata principale: albero e griglia, menu delle opzioni. \\
+\code{ui.note} & Nota in lettura e in modifica, editor dei blocchi, testo formattato,
+  cronologia versioni. \\
+\code{ui.tags}, \code{ui.settings} & Gestione dei tag, impostazioni. \\
+\code{ui.components} & Componenti condivisi: dialog, promemoria, selettore del calendario,
+  spostamento, tag, campi di testo. \\
+\code{ui.theme} & Tema Material~3. \\
+\bottomrule
+\end{longtable}
+L'appendice~\ref{app:file} elenca tutti i file sorgente con la loro responsabilità.
+
+% -----------------------------------------------------------------------------
+\section{Avvio dell'app e contenitore delle dipendenze}
+\label{sec:avvio}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Quando Android avvia l'app, prima ancora di mostrare qualcosa, NoteNest prepara gli oggetti che
+servono a tutte le schermate (database, gestore dei file, delle sveglie, del calendario,
+preferenze), applica il tema scelto e registra il canale delle notifiche. Poi, in background,
+fa un po' di manutenzione: elimina i file allegati non più usati, si assicura che ogni
+promemoria futuro abbia la sua sveglia e mette in ordine gli eventi del calendario.
+\end{panoramica}
+
+\dettagli
+\subsection*{\code{NoteNestApp} e \code{AppContainer}}
+La classe \code{NoteNestApp} (\file{NoteNestApp.kt}) estende \code{Application} ed è
+dichiarata nel manifest. In \code{onCreate()} crea un \code{AppContainer}, un semplice
+contenitore di dipendenze costruito a mano:
+
+\begin{lstlisting}[language=Kotlin]
+class AppContainer(context: Context) {
+    /** Scope that outlives screens: used for saves that must complete after a screen closes. */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val storage = AttachmentStorage(context)
+    val reminders = ReminderScheduler(context)
+    val settings = SettingsStore(context)
+    val calendar = CalendarSync(context)
+    val repository = NoteRepository(AppDatabase.create(context), storage, reminders, calendar) { settings.calendarId.value }
+}
+\end{lstlisting}
+
+Si noti che il repository non dipende da \code{SettingsStore}: riceve solo una funzione che
+restituisce l'id del calendario scelto. Così i test possono passare un valore qualsiasi
+(\S\ref{sec:test}).
+
+Subito dopo, \code{onCreate()}:
+\begin{enumerate}
+  \item applica il tema scelto (\code{settings.applyThemeMode()}, \S\ref{sec:tema});
+  \item crea il canale di notifica \code{"reminders"} (\S\ref{sec:notifiche});
+  \item lancia in \code{appScope} quattro operazioni di manutenzione, in quest'ordine:
+    \begin{enumerate}
+      \item \code{cleanOrphanFiles()} --- elimina gli allegati che nessuna nota o versione
+            usa più (\S\ref{sec:allegati});
+      \item \code{rescheduleAllReminders()} --- riprogramma tutte le sveglie in sospeso,
+            come rete di sicurezza dopo un aggiornamento (\S\ref{sec:ciclo-promemoria});
+      \item \code{moveCalendarEvents(recreateMissing = false)} --- porta nel calendario
+            scelto gli eventi rimasti in un altro calendario (\S\ref{sec:cambio-calendario});
+      \item \code{cleanUpCalendarEvents()} --- elimina gli eventi creati da NoteNest che
+            nessun promemoria usa più.
+    \end{enumerate}
+\end{enumerate}
+
+\subsection*{Lo scope \code{appScope}}
+\code{appScope} è uno \code{CoroutineScope} legato all'intera vita del processo, con un
+\code{SupervisorJob} (un errore in un'operazione non cancella le altre). Serve per i lavori che
+devono finire anche se la schermata che li ha avviati viene chiusa: soprattutto il salvataggio
+di una nota all'uscita dall'editor (\S\ref{sec:salvataggio}) e il lavoro dei ricevitori di
+sistema. Le operazioni legate a una schermata usano invece il \code{viewModelScope} del
+rispettivo ViewModel, che viene cancellato quando la schermata esce dalla pila di navigazione.
+
+\subsection*{\code{MainActivity}}
+\code{MainActivity} (\file{MainActivity.kt}) è l'unica Activity:
+\begin{itemize}
+  \item estende \code{AppCompatActivity} (e non \code{ComponentActivity}) perché il cambio di
+        lingua per-app di AppCompat funziona solo con le Activity di AppCompat
+        (\S\ref{sec:lingue});
+  \item chiama \code{enableEdgeToEdge()} \emph{dopo} \code{super.onCreate}, così le icone
+        delle barre di sistema seguono il tema chiaro/scuro scelto nell'app;
+  \item imposta il contenuto Compose: \code{NoteNestTheme { AppNavHost(...) }};
+  \item gestisce l'apertura di una nota da una notifica: legge l'extra
+        \code{EXTRA_NOTE_ID} dall'\code{Intent} di avvio (solo al primo avvio, non dopo una
+        ricreazione) e da \code{onNewIntent} (l'Activity è \code{singleTop}, quindi una
+        notifica toccata ad app aperta arriva lì). L'id viene messo in uno stato Compose
+        \code{noteToOpen}, che \code{AppNavHost} consuma navigando alla nota.
+\end{itemize}
+
+% -----------------------------------------------------------------------------
+\section{Navigazione fra le schermate}
+\label{sec:navigazione}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Le schermate sono quattro: l'elenco di cartelle e note (la schermata iniziale), la nota,
+la gestione dei tag e le impostazioni. Il tasto Indietro torna alla schermata precedente.
+Toccando la notifica di un promemoria si arriva direttamente alla nota.
+\end{panoramica}
+
+\dettagli
+Il grafo di navigazione è in \file{ui/AppNavHost.kt}. Le rotte sono stringhe:
+
+\begin{center}
+\begin{tabular}{>{\raggedright\arraybackslash}p{4.6cm} >{\raggedright\arraybackslash}p{4.0cm} >{\raggedright\arraybackslash}p{4.4cm}}
+\toprule
+\textbf{Rotta} & \textbf{Schermata} & \textbf{Argomenti} \\
+\midrule
+\code{browser} & \code{BrowserScreen} (iniziale) & --- \\
+\code{note/{noteId}?edit={edit}} & \code{NoteScreen} & \code{noteId: Long},
+  \code{edit: Boolean = false} \\
+\code{tags} & \code{TagsScreen} & --- \\
+\code{settings} & \code{SettingsScreen} & --- \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{itemize}
+  \item L'argomento \code{edit=true} apre la nota direttamente in modifica: si usa quando si
+        crea una nota nuova o si sceglie «Modifica» dal menu a pressione prolungata.
+  \item Gli argomenti arrivano al \code{NoteViewModel} tramite \code{SavedStateHandle}
+        (\code{savedState["noteId"]}, \code{savedState["edit"]}).
+  \item \code{popIfResumed(entry)}: le frecce «Indietro» chiamano \code{popBackStack()} solo
+        se la schermata è nello stato \code{RESUMED}. Questo evita che un doppio tocco rapido
+        esegua due \emph{pop} e lasci la pila vuota (schermo bianco).
+  \item Apertura da notifica: un \code{LaunchedEffect(noteToOpen)}, posizionato
+        \emph{dopo} il \code{NavHost} perché il grafo sia già impostato, naviga alla nota con
+        \code{launchSingleTop = true} e poi azzera \code{noteToOpen}.
+\end{itemize}
+
+\subsection*{Creazione dei ViewModel}
+\file{ui/AppViewModels.kt} definisce un'unica \code{ViewModelProvider.Factory} con un
+\code{initializer} per ciascun ViewModel. Ogni inizializzatore recupera l'\code{AppContainer}
+dall'\code{Application} (chiave \code{APPLICATION_KEY}) e crea il ViewModel passando le
+dipendenze e, dove serve, un \code{SavedStateHandle}. Le schermate ottengono il ViewModel con
+\code{viewModel(factory = AppViewModels.Factory)}. \code{SettingsScreen} non ha un ViewModel:
+legge direttamente \code{SettingsStore} dal contenitore.
+
+% -----------------------------------------------------------------------------
+\section{Flusso reattivo dei dati e concorrenza}
+\label{sec:reattivo}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+L'interfaccia non «chiede» i dati una volta sola: li \emph{osserva}. Se una nota viene
+rinominata, spostata o le si aggiunge un tag, tutte le schermate che la mostrano si
+aggiornano automaticamente. Le operazioni lente (database, file, calendario) non bloccano mai
+l'interfaccia.
+\end{panoramica}
+
+\dettagli
+\begin{enumerate}
+  \item I DAO di Room restituiscono \code{Flow<...>} per le letture osservabili (per esempio
+        \code{FolderDao.observeAll()}); Room riemette il valore ogni volta che una tabella
+        coinvolta cambia.
+  \item Il repository espone questi flussi (\code{folders}, \code{notes}, \code{tags},
+        \code{tagsWithCounts}, \code{observeNote(id)}, \code{observeReminders(id)},
+        \code{observeVersions(id)}).
+  \item I ViewModel li combinano (\code{combine}) e li trasformano (\code{map}) in uno stato
+        pronto per la UI, poi li convertono in \code{StateFlow} con \code{stateIn}. Il
+        \code{BrowserViewModel} e il \code{TagsViewModel} usano
+        \code{SharingStarted.WhileSubscribed(5_000)}: la sottoscrizione al database resta
+        attiva per 5 secondi dopo che la UI smette di osservare, così una rotazione dello
+        schermo non riavvia le query. Il \code{NoteViewModel} usa \code{Eagerly} per avere lo
+        stato della nota sempre disponibile (serve, per esempio, a \code{startEditing()}).
+  \item Le schermate leggono lo stato con \code{collectAsStateWithLifecycle()}, che sospende
+        la raccolta quando l'app è in background.
+\end{enumerate}
+
+\paragraph{Thread.} Le funzioni \code{suspend} dei DAO di Room girano su un executor di Room,
+quindi possono essere chiamate da qualsiasi coroutine. Le operazioni su file
+(\code{AttachmentStorage}) e sul calendario di sistema sono spostate esplicitamente su
+\code{Dispatchers.IO} con \code{withContext}. \code{appScope} usa \code{Dispatchers.Default}.
+
+\paragraph{Sincronizzazione.} Due \code{Mutex} evitano operazioni concorrenti pericolose:
+\code{saveMutex} nel \code{NoteViewModel} serializza i salvataggi della bozza
+(\S\ref{sec:salvataggio}); \code{calendarLock} nel repository fa sì che una sola modifica al
+calendario alla volta sia in corso, così due operazioni non possono creare due eventi per lo
+stesso promemoria (\S\ref{sec:upsert}).

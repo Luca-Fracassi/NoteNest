@@ -1,0 +1,160 @@
+% =============================================================================
+\chapter{Compilazione, firma e test}
+\label{cap:build}
+% =============================================================================
+
+\begin{panoramica}
+Il progetto si apre con Android Studio o si compila da riga di comando con Gradle. Contiene
+la propria chiave di firma di debug, così un'app compilata su un computer può aggiornare quella
+installata da un altro senza disinstallarla (e senza perdere le note). Una serie di test
+automatici, eseguibili senza emulatore né telefono, verifica le parti più delicate: il calcolo
+delle ripetizioni, le migrazioni del database, i promemoria, la cronologia, il calendario e
+annulla/ripeti.
+\end{panoramica}
+
+% -----------------------------------------------------------------------------
+\section{Struttura della build}
+\label{sec:build}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Il progetto Gradle ha un solo modulo, \code{app}. Le versioni di tutte le librerie sono
+raccolte in un unico file, così aggiornarle è un'operazione centralizzata.
+\end{panoramica}
+
+\dettagli
+\begin{itemize}
+  \item \file{settings.gradle.kts}: repository (Google, Maven Central, Gradle Plugin Portal;
+        i repository dichiarati nei moduli sono vietati con \code{FAIL_ON_PROJECT_REPOS}) e
+        inclusione del modulo \code{:app}.
+  \item \file{build.gradle.kts} (radice): dichiara i plugin senza applicarli.
+  \item \file{gradle/libs.versions.toml}: \emph{version catalog} con versioni, librerie e
+        plugin (\S\ref{sec:tecnologie}).
+  \item \file{gradle.properties}: 2\,GB di heap per Gradle, AndroidX, classi \code{R} non
+        transitive (ogni modulo vede solo le proprie risorse, build più veloci).
+  \item \file{app/build.gradle.kts}:
+    \begin{itemize}
+      \item plugin: Android application, Kotlin, Compose compiler, serialization, KSP;
+      \item \code{compileSdk}/\code{targetSdk} 35, \code{minSdk} 26, Java/JVM 17;
+      \item \code{buildFeatures}: Compose e \code{BuildConfig};
+      \item \code{ksp { arg("room.schemaLocation", ...) }}: Room esporta gli schemi in
+            \file{app/schemas};
+      \item \code{testOptions.unitTests.isIncludeAndroidResources = true}: le risorse sono
+            disponibili ai test Robolectric;
+      \item \code{release}: minificazione disattivata (\code{isMinifyEnabled = false});
+            \file{proguard-rules.pro} è vuoto.
+    \end{itemize}
+\end{itemize}
+
+\subsection*{Comandi}
+\begin{lstlisting}[language=bash]
+./gradlew assembleDebug        # APK di debug in app/build/outputs/apk/debug/
+./gradlew testDebugUnitTest    # tutti i test, senza emulatore
+./gradlew installDebug         # installa su un dispositivo collegato
+\end{lstlisting}
+Il wrapper scarica Gradle 8.14.3. Con Android Studio: \emph{File › Open} sulla cartella del
+progetto, attendere la sincronizzazione e avviare su emulatore o telefono (Android 8.0+).
+
+% -----------------------------------------------------------------------------
+\section{Firma}
+\label{sec:firma}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Android accetta l'aggiornamento di un'app solo se è firmata con la stessa chiave della versione
+installata. Per questo il progetto include una chiave di debug comune.
+\end{panoramica}
+
+\dettagli
+\file{app/debug.keystore} è la chiave usata dalla configurazione di firma \code{debug}
+(password standard di debug di Android, \code{android}; non è un segreto). Senza di essa ogni
+computer userebbe la propria chiave di debug e installare una build fatta altrove richiederebbe
+di disinstallare l'app, cancellando le note. Per la pubblicazione su Google Play servirà una
+chiave di rilascio separata, da \emph{non} includere nel repository.
+
+% -----------------------------------------------------------------------------
+\section{I test automatici}
+\label{sec:test}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+I test sono «unit test» locali: girano sulla macchina di sviluppo, in pochi secondi. Quelli che
+hanno bisogno di Android (database, sveglie, calendario) usano Robolectric, una libreria che
+simula le API di Android sulla JVM. Il calendario del telefono è sostituito da una versione
+finta in memoria, così si può verificare esattamente quali eventi l'app crea ed elimina.
+\end{panoramica}
+
+\dettagli
+I test sono in \file{app/src/test/java/com/notenest/app/}.
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{4.4cm} >{\raggedright\arraybackslash}p{9.4cm}}
+\toprule
+\textbf{Test} & \textbf{Cosa verifica} \\
+\midrule
+\endhead
+\multicolumn{2}{l}{\textbf{\code{RecurrenceTest}} --- JUnit puro} \\
+\code{everyMondayAt15} & Settimanale il lunedì partendo da un mercoledì: la prima occorrenza è
+  il lunedì successivo. \\
+\code{weeklyOnTwoDaysEveryOtherWeek} & Lunedì e giovedì ogni due settimane. \\
+\code{day5OfTheMonthForThreeMonths} & Mensile con fine dopo 3 volte. \\
+\code{countIncludesPastOccurrences} & Il conteggio include le occorrenze già passate. \\
+\code{day31InShortMonths} & Il 31 diventa 28 febbraio e 30 aprile, poi torna al 31. \\
+\code{everyTwoDaysUntilADate} & Fine a una data, inclusa. \\
+\code{yearlyOnFebruary29} & Il 29 febbraio diventa 28 negli anni non bisestili. \\
+\code{oneTimeInThePastIsOver} & Un promemoria singolo passato non ha prossima occorrenza. \\
+\code{nextKeepsLocalTimeAcrossDaylightSaving} & L'ora locale resta la stessa al cambio
+  dell'ora legale (Europa/Roma). \\
+\midrule
+\multicolumn{2}{l}{\textbf{\code{UndoAndCalendarRuleTest}} --- JUnit puro} \\
+\code{undoAndRedo} & Sequenze di annulla/ripeti; uno stato uguale non crea un passo; una
+  nuova modifica svuota i passi ripetibili. \\
+\code{undoKeepsAtMostTheLimit} & Il limite di passi è rispettato. \\
+\code{rrules} & Conversione in RRULE (esempi del \S\ref{sec:evento}), \code{UNTIL} in UTC. \\
+\midrule
+\multicolumn{2}{l}{\textbf{\code{DatabaseTest}} --- Robolectric, SDK 35} \\
+\code{migrationKeepsNotesTagsAndReminders} & Da un database versione 1: cartelle, note, tag e
+  promemoria futuri e passati sopravvivono alla migrazione; i vecchi blocchi di testo si
+  decodificano. \\
+\code{migrationFromVersion2KeepsReminders...} & Da versione 2: i promemoria restano, i nuovi
+  campi del calendario hanno i valori di default. \\
+\code{remindersAreScheduledRepeated...} & Salvataggio, sveglia programmata
+  (\code{ShadowAlarmManager}), occorrenza successiva dopo lo scatto, più promemoria per nota,
+  eliminazione con la nota. \\
+\code{deletingAFolderDeletes...} & Eliminazione a cascata di sottocartelle, note e
+  promemoria. \\
+\code{versionHistorySavesRestores...} & Niente doppioni, ripristino reversibile, massimo 30
+  versioni, eliminazione con la nota. \\
+\code{calendarReminderWithoutPermission...} & Senza permesso il promemoria si salva senza
+  evento. \\
+\code{changingTheCalendarMovesExistingEvents} & Spostamento fra calendari, aggiornamento senza
+  duplicati, rimozione disattivando l'opzione. \\
+\code{calendarChangesNeverLeaveDuplicates} & Un solo evento anche se il provider non risponde
+  alle letture; pulizia dei residui delle vecchie versioni senza toccare gli eventi
+  dell'utente. \\
+\bottomrule
+\end{longtable}
+
+\subsection*{Tecniche usate nei test}
+\begin{itemize}
+  \item \textbf{Database «storici» dagli schemi esportati.} \code{createVersion(n)} legge
+        \file{app/schemas/.../n.json} e ne esegue le istruzioni \code{CREATE TABLE},
+        \code{CREATE INDEX} e le \emph{setup queries} con l'API SQLite di Android, inserisce i
+        dati di prova e imposta \code{user_version = n}. Aprendo poi il database con Room, le
+        migrazioni vengono eseguite esattamente come su un telefono aggiornato.
+  \item \textbf{SQLite in modalità «legacy».} \file{src/test/resources/robolectric.properties}
+        imposta \code{sqliteMode=LEGACY}; il pacchetto nativo di Robolectric
+        (\code{nativeruntime-dist-compat}), grande e non necessario, è escluso nelle dipendenze.
+  \item \textbf{Calendario finto.} \code{FakeCalendarProvider} è un \code{ContentProvider} in
+        memoria registrato sull'autorità del calendario. Simula il vincolo reale per cui un'app
+        non può cambiare il calendario di un evento (ignora \code{CALENDAR_ID} negli
+        aggiornamenti) e, con \code{singleEventQueriesFail}, un provider che non risponde alle
+        letture di un singolo evento.
+  \item \textbf{Repository con calendario configurabile.} I test passano al repository una
+        funzione che legge una variabile del test (\code{calendarId}), cambiando così il
+        calendario scelto senza toccare le preferenze.
+\end{itemize}
+
+\begin{nota}
+Non ci sono test strumentali (su dispositivo) né test dell'interfaccia Compose: il
+comportamento delle schermate va verificato a mano su emulatore o telefono.
+\end{nota}

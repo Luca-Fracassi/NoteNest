@@ -1,0 +1,199 @@
+% =============================================================================
+\chapter{Cartelle e schermata principale}
+\label{cap:cartelle}
+% =============================================================================
+
+\begin{panoramica}
+La schermata principale mostra cartelle e note come un piccolo filesystem. La radice si chiama
+«Home». Le cartelle vengono sempre prima delle note e entrambe sono in ordine alfabetico. Si
+può scegliere fra due viste:
+\begin{itemize}
+  \item \textbf{Albero}: tutto in un'unica lista; toccando una cartella la si espande o la si
+        chiude sul posto, e delle linee verticali mostrano a che livello si trova ogni elemento;
+  \item \textbf{Icone}: una griglia con il contenuto della sola cartella corrente; toccando
+        una cartella ci si entra e in alto compare il percorso (Home › Lavoro › \ldots) per
+        tornare indietro.
+\end{itemize}
+Due pulsanti in basso creano una nuova cartella o una nuova nota nella cartella corrente. Una
+pressione prolungata su un elemento apre il menu con tutte le azioni.
+\end{panoramica}
+
+% -----------------------------------------------------------------------------
+\section{Lo stato della schermata}
+\label{sec:browser-stato}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+La schermata ricostruisce ciò che deve mostrare ogni volta che cambia qualcosa: i dati nel
+database, la cartella in cui ci si trova, le cartelle espanse o la vista scelta. La posizione
+corrente e le cartelle aperte sopravvivono anche se Android chiude l'app in background.
+\end{panoramica}
+
+\dettagli
+\code{BrowserViewModel} (\file{ui/browser/BrowserViewModel.kt}) combina quattro sorgenti in un
+unico \code{StateFlow<BrowserUiState>}:
+\begin{enumerate}
+  \item i dati: cartelle, note con tag e promemoria, tag (\code{combine} dei tre flussi del
+        repository in una \code{Data});
+  \item \code{currentFolderId}: la cartella corrente, letta dal \code{SavedStateHandle} con
+        \code{getStateFlow("folder", null)};
+  \item \code{expanded}: l'insieme delle cartelle espanse nella vista ad albero, salvato nel
+        \code{SavedStateHandle} come \code{LongArray} a ogni modifica;
+  \item \code{settings.viewMode}: la vista scelta.
+\end{enumerate}
+Grazie al \code{SavedStateHandle}, cartella corrente e cartelle espanse sopravvivono alla
+morte del processo (Android può chiudere un'app in background e ricrearla più tardi).
+
+\subsection*{Costruzione dello stato (\code{buildState})}
+\begin{itemize}
+  \item Cartelle e note vengono raggruppate per cartella madre
+        (\code{groupBy { it.parentId }}, \code{groupBy { it.note.folderId }}).
+  \item \code{itemsOf(parent)} restituisce gli elementi di una cartella: prima le sottocartelle,
+        poi le note, ciascun gruppo ordinato per nome in minuscolo. Ogni cartella porta il
+        \code{childCount} (sottocartelle + note dirette), ogni nota i suoi tag ordinati e il
+        flag \code{hasReminder}.
+  \item \textbf{Vista ad albero}: \code{addRows} visita ricorsivamente le cartelle espanse e
+        produce una lista piatta di \code{TreeRow(item, depth, expanded)}. La profondità è
+        limitata a 64 livelli come protezione da eventuali cicli.
+  \item \textbf{Vista a icone}: \code{gridItems = itemsOf(cartella corrente)}.
+  \item \textbf{Percorso} (\emph{breadcrumb}): si risale da una cartella alla madre con
+        \code{generateSequence} (al massimo 64 passi) e si inverte la lista.
+  \item Vengono calcolate solo le strutture della vista attiva; \code{isEmpty} dice se
+        mostrare lo stato vuoto («Tocca i pulsanti in basso per creare una nota o una
+        cartella»).
+\end{itemize}
+Lo stato iniziale ha \code{loaded = false}: finché il primo valore non arriva dal database la
+schermata non mostra nulla, evitando un lampo dello stato «cartella vuota».
+
+\begin{nota}
+La vista ad albero parte dalla cartella corrente, non sempre dalla radice: se si entra in una
+cartella dalla vista a icone e poi si passa all'albero, l'albero mostra il contenuto di quella
+cartella, con il percorso in alto.
+\end{nota}
+
+% -----------------------------------------------------------------------------
+\section{Le due viste}
+\label{sec:viste}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Nella vista ad albero ogni riga mostra una freccia (che ruota quando la cartella è aperta),
+l'icona della cartella o della nota, il nome e, per le cartelle, quanti elementi contengono.
+Le note mostrano anche i loro tag e, se hanno un promemoria in arrivo, una piccola sveglia.
+Nella vista a icone gli stessi elementi sono riquadri disposti in griglia.
+\end{panoramica}
+
+\dettagli
+Le viste sono in \file{ui/browser/BrowserViews.kt}.
+
+\paragraph{\code{TreeView}.} Una \code{LazyColumn} con chiave stabile per elemento
+(\code{"f<id>"} per le cartelle, \code{"n<id>"} per le note) e \code{Modifier.animateItem()},
+così l'espansione di una cartella anima l'inserimento delle righe. Ogni riga:
+\begin{itemize}
+  \item è rientrata di \code{IndentStep = 20.dp} per livello;
+  \item disegna dietro al contenuto (\code{drawBehind}) una linea verticale per ogni livello
+        di profondità, nel colore \code{outlineVariant} del tema: sono le «linee guida»
+        della gerarchia;
+  \item ha una freccia che ruota di 90° con \code{animateFloatAsState} quando la cartella è
+        espansa; per una cartella vuota la freccia è trasparente (occupa lo spazio ma non si
+        vede, così i nomi restano allineati);
+  \item usa \code{combinedClickable} per distinguere tocco e pressione prolungata.
+\end{itemize}
+
+\paragraph{\code{GridView}.} Una \code{LazyVerticalGrid} con colonne adattive
+(\code{GridCells.Adaptive(minSize = 108.dp)}): il numero di colonne si adatta alla larghezza
+dello schermo. Ogni cella è una \code{Surface} arrotondata con icona grande, nome su due righe
+al massimo e, per le note, fino a due tag più l'indicazione «+N» per gli altri.
+
+\paragraph{Spazio in fondo.} Entrambe le viste hanno 160\,dp di margine inferiore, così
+l'ultimo elemento non resta nascosto sotto i pulsanti flottanti.
+
+\paragraph{\code{Breadcrumbs}.} Una riga scorrevole orizzontalmente: icona Home, poi una
+freccia e un pulsante per ogni cartella del percorso; l'ultimo (la cartella corrente) è
+disabilitato.
+
+% -----------------------------------------------------------------------------
+\section{Interazioni}
+\label{sec:browser-interazioni}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Un tocco su una nota la apre in lettura. Un tocco su una cartella la espande (vista ad albero)
+o ci entra (vista a icone). Il tasto Indietro, dentro una cartella, risale alla cartella madre.
+Il pulsante grande crea una nota e la apre subito in modifica; quello piccolo crea una
+cartella.
+\end{panoramica}
+
+\dettagli
+\code{BrowserScreen} (\file{ui/browser/BrowserScreen.kt}):
+\begin{itemize}
+  \item \textbf{Barra superiore}: il titolo è il nome della cartella corrente o «NoteNest»;
+        la freccia indietro compare solo dentro una cartella; un'icona passa dall'albero alla
+        griglia e viceversa (la scelta è salvata nelle preferenze); il menu $\vdots$ porta a
+        «Gestisci tag» e «Impostazioni».
+  \item \textbf{Indietro di sistema}: \code{BackHandler(enabled = cartella corrente != null)}
+        chiama \code{goUp()}, che apre la cartella madre. Nella radice il tasto non viene
+        intercettato e chiude l'app come di consueto.
+  \item \textbf{Nuova nota}: \code{vm.createNote(folderId)} inserisce una nota vuota e, appena
+        ottenuto l'id, naviga a \code{note/<id>?edit=true}. Se la nota viene lasciata vuota
+        sarà eliminata all'uscita (\S\ref{sec:salvataggio}).
+  \item \textbf{Nuova cartella}: apre un \code{TextInputDialog}; il nome non può essere vuoto.
+  \item Creando una nota o una cartella dentro una cartella, questa viene espansa
+        automaticamente nella vista ad albero (\code{expand(id)}), così il nuovo elemento è
+        visibile.
+\end{itemize}
+
+% -----------------------------------------------------------------------------
+\section{Il menu delle opzioni}
+\label{sec:menu-opzioni}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Tenendo premuto su una nota o una cartella si apre dal basso un pannello con il nome
+dell'elemento (e i tag, per una nota) e l'elenco delle azioni possibili. Le azioni che
+eliminano qualcosa sono in rosso e chiedono sempre conferma.
+\end{panoramica}
+
+\dettagli
+\code{ItemOptionsSheet} (\file{ui/browser/ItemOptionsSheet.kt}) è un
+\code{ModalBottomSheet} che elenca valori dell'enum \code{ItemAction} (etichetta, icona, flag
+\code{destructive}).
+
+\begin{center}
+\begin{tabular}{>{\raggedright\arraybackslash}p{3.2cm} >{\raggedright\arraybackslash}p{4.4cm} >{\raggedright\arraybackslash}p{5.6cm}}
+\toprule
+\textbf{Azione} & \textbf{Per} & \textbf{Effetto} \\
+\midrule
+Apri (\code{OPEN}) & cartelle, solo vista a icone & Entra nella cartella. \\
+Apri (\code{VIEW}) & note & Apre la nota in lettura. \\
+Modifica & note & Apre la nota in modifica. \\
+Nuova nota qui & cartelle & Crea una nota nella cartella e la apre in modifica. \\
+Nuova sottocartella & cartelle & Dialog per il nome. \\
+Rinomina & entrambe & Dialog con il nome attuale già selezionato. \\
+Sposta & entrambe & Dialog di scelta della destinazione. \\
+Tag & note & Selettore dei tag (\S\ref{sec:tag-ui}). \\
+Promemoria & note & Elenco dei promemoria (\S\ref{sec:promemoria-ui}). \\
+Elimina & entrambe & Conferma, poi eliminazione. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Nella vista ad albero «Apri» non compare per le cartelle, perché un tocco le apre già. Le
+azioni sono tradotte in dialog tramite l'interfaccia \code{sealed BrowserDialog} (una variante
+per ogni dialog, con i dati necessari): lo stato \code{dialog} della schermata decide quale
+mostrare. Il dialog dei promemoria osserva i promemoria della nota dal repository e si mostra
+solo quando la lista è arrivata, così si sa subito se aprire direttamente l'editor.
+
+\subsection*{Spostare un elemento}
+\code{MoveDialog} (\file{ui/components/MoveDialog.kt}) mostra «Home» e tutte le cartelle in
+ordine di visita in profondità, rientrate in base alla profondità (\code{flattenFolders}).
+Quando si sposta una cartella, la cartella stessa e tutte le sue discendenti sono disabilitate
+(\code{descendantIds}), perché spostarci dentro creerebbe un ciclo; il repository ripete
+comunque il controllo. Il pulsante «Sposta» è attivo solo se la destinazione è diversa da
+quella attuale.
+
+\subsection*{Eliminare un elemento}
+Un \code{ConfirmDialog} chiede conferma citando il nome. Per una cartella il messaggio avverte
+che saranno eliminate anche sottocartelle e note. L'eliminazione vera e propria è quella del
+repository (\S\ref{sec:repository}): sveglie annullate, eventi del calendario rimossi, file
+cancellati, righe eliminate a cascata.

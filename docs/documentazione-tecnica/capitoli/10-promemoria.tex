@@ -1,0 +1,336 @@
+% =============================================================================
+\chapter{Promemoria}
+\label{cap:promemoria}
+% =============================================================================
+
+\begin{panoramica}
+Un promemoria fa arrivare una notifica a una certa data e ora per ricordare una nota. Ogni nota
+può averne quanti se ne vuole. Ogni promemoria può avere un proprio testo (altrimenti la
+notifica mostra l'inizio della nota) e può ripetersi ogni N giorni, settimane (scegliendo i
+giorni della settimana), mesi o anni: per sempre, per un certo numero di volte o fino a una
+data. Toccando la notifica si apre la nota. Le note con un promemoria in arrivo hanno una
+piccola sveglia nell'elenco e un'etichetta con la data in testa alla nota. I promemoria
+sopravvivono al riavvio del telefono: quelli che sarebbero scaduti mentre il telefono era
+spento arrivano subito alla riaccensione.
+\end{panoramica}
+
+% -----------------------------------------------------------------------------
+\section{Il modello di un promemoria}
+\label{sec:modello-promemoria}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Un promemoria ricorda la sua \emph{prima} data e ora e la regola di ripetizione; da queste due
+informazioni l'app sa calcolare tutte le date successive. Ricorda anche la \emph{prossima}
+data in cui deve suonare: quando non ce ne sono più, il promemoria è «concluso», resta visibile
+nell'elenco ma non suona più.
+\end{panoramica}
+
+\dettagli
+\code{ReminderEntity} (\file{data/Entities.kt}):
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{8.4cm}}
+\toprule
+\textbf{Campo} & \textbf{Tipo} & \textbf{Significato} \\
+\midrule
+\endhead
+\code{id}, \code{noteId} & \code{Long} & Identificativo e nota di appartenenza. \\
+\code{startAt} & \code{Long} (ms) & Prima occorrenza; le successive mantengono la sua ora del
+  giorno. \\
+\code{message} & \code{String?} & Testo della notifica; \code{null} o vuoto = inizio della
+  nota. \\
+\code{repeatType} & \code{RepeatType} & \code{NONE}, \code{DAILY}, \code{WEEKLY},
+  \code{MONTHLY}, \code{YEARLY}. \\
+\code{repeatInterval} & \code{Int} & Ogni quanti giorni/settimane/mesi/anni (min. 1). \\
+\code{weekDays} & \code{Int} & Per \code{WEEKLY}: maschera di bit, bit 0 = lunedì \ldots{}
+  bit 6 = domenica; 0 = il giorno della settimana della data di inizio. \\
+\code{repeatEnd} & \code{RepeatEnd} & \code{NEVER}, \code{AFTER_COUNT}, \code{UNTIL}. \\
+\code{endCount} & \code{Int} & Per \code{AFTER_COUNT}: numero \emph{totale} di occorrenze,
+  la prima compresa. \\
+\code{endEpochDay} & \code{Long?} & Per \code{UNTIL}: ultimo giorno (incluso), in giorni
+  dall'epoch. \\
+\code{nextAt} & \code{Long?} (ms) & Prossima occorrenza; \code{null} = concluso. \\
+\code{inCalendar} & \code{Boolean} & Se è anche un evento nel calendario
+  (cap.~\ref{cap:calendario}). \\
+\code{calendarEventId} & \code{Long?} & Id dell'evento nel calendario, una volta creato. \\
+\bottomrule
+\end{longtable}
+
+La proprietà calcolata \code{recurrence} raccoglie i campi della ripetizione in un oggetto
+\code{Recurrence} (\file{model/Recurrence.kt}), su cui lavorano gli algoritmi;
+\code{isRecurring} vale \code{repeatType != NONE}.
+
+Il giorno della settimana è codificato da \code{DayOfWeek.bit() = 1 shl (value - 1)}
+(\code{java.time} numera lunedì = 1). Per esempio lunedì e giovedì: $2^0 + 2^3 = 9$.
+
+% -----------------------------------------------------------------------------
+\section{Il calcolo delle ripetizioni}
+\label{sec:ricorrenze}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Le date di un promemoria ripetuto sono calcolate sempre a partire dalla data iniziale, non
+dall'ultima occorrenza. Così un promemoria «il 31 di ogni mese» suona il 28 (o 29) febbraio, il
+31 marzo, il 30 aprile: nei mesi più corti cade l'ultimo giorno, poi torna al 31. Allo stesso
+modo un promemoria annuale del 29 febbraio suona il 28 negli anni non bisestili. L'ora resta
+quella scelta anche quando cambia l'ora legale.
+\end{panoramica}
+
+\dettagli
+\code{RecurrenceCalc} lavora con \code{LocalDateTime} (data e ora «da orologio», senza fuso) e
+converte da e verso i millisecondi solo ai bordi, con il fuso del dispositivo.
+
+\subsection{Tutte le occorrenze: \code{occurrences(start, rule)}}
+Restituisce una \code{Sequence} pigra, potenzialmente infinita, che \emph{ignora} la condizione
+di fine. Con $k = 0, 1, 2, \ldots$ e $n$ = intervallo:
+\begin{itemize}
+  \item \code{NONE}: la sola data iniziale;
+  \item \code{DAILY}: \code{start.plusDays(k·n)};
+  \item \code{MONTHLY}: \code{date.plusMonths(k·n).atTime(ora)}. Sommare $k\cdot n$ mesi alla
+        data \emph{iniziale} (e non 1 mese alla precedente) è ciò che fa tornare il 31 dopo un
+        mese corto: \code{plusMonths} riduce al giorno valido più vicino solo nel mese in cui
+        serve;
+  \item \code{YEARLY}: \code{date.plusYears(k·n)}, con lo stesso effetto per il 29 febbraio;
+  \item \code{WEEKLY}: se la maschera è 0 usa il giorno della data iniziale. Parte dal lunedì
+        della settimana iniziale; per ogni settimana $k$ prende il lunedì
+        \code{+ k·n settimane} e genera, in ordine, i giorni della maschera di quella
+        settimana; infine scarta quelli precedenti a \code{start}.
+\end{itemize}
+
+\subsection{Le prossime occorrenze: \code{upcoming(start, rule, after, limit)}}
+Percorre le occorrenze contando anche quelle già passate, e si ferma:
+\begin{itemize}
+  \item con \code{AFTER_COUNT}, dopo \code{count} occorrenze contate \emph{dall'inizio}
+        (quindi un promemoria «3 volte» iniziato due mesi fa ne ha ancora al massimo una);
+  \item con \code{UNTIL}, alla prima occorrenza il cui giorno è dopo \code{until};
+  \item quando ha raccolto \code{limit} occorrenze successive ad \code{after};
+  \item per sicurezza, dopo \code{MAX_STEPS = 200000} iterazioni (una regola senza
+        occorrenze future non blocca mai l'app).
+\end{itemize}
+
+\subsection{La prossima occorrenza: \code{next(startAt, rule, after, zone)}}
+Converte \code{startAt} e \code{after} in \code{LocalDateTime} nel fuso \code{zone} (default: quello
+del sistema), chiede la prima occorrenza \emph{strettamente} successiva e la riconverte in
+millisecondi; \code{null} se non ce ne sono. Poiché i calcoli avvengono sull'ora locale, un
+promemoria giornaliero alle 15:00 resta alle 15:00 anche il giorno del passaggio all'ora legale
+(verificato da \code{RecurrenceTest.nextKeepsLocalTimeAcrossDaylightSaving}).
+
+\begin{nota}
+Se l'utente cambia fuso orario, le occorrenze future vengono calcolate nel nuovo fuso con la
+stessa ora «da orologio» (il prossimo \code{next()} lo fa da sé); la sveglia già programmata,
+però, resta all'istante calcolato in precedenza fino a quando non suona.
+\end{nota}
+
+% -----------------------------------------------------------------------------
+\section{Sveglie, notifiche e riavvio}
+\label{sec:ciclo-promemoria}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Per ogni promemoria attivo l'app chiede ad Android di «svegliarla» al momento giusto, anche se
+è chiusa o il telefono è in standby. Quando la sveglia arriva, l'app mostra la notifica e, se il
+promemoria si ripete, programma subito la sveglia successiva. Android dimentica tutte le sveglie
+quando il telefono si spegne, quindi all'accensione l'app le riprogramma.
+\end{panoramica}
+
+\dettagli
+
+\begin{figure}[ht]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}
+  \node[box, minimum width=3.0cm] (editor) at (-0.7,0) {ReminderEditor\\\scriptsize «Salva»};
+  \node[box, minimum width=3.0cm] (save) at (5,0) {\code{saveReminder()}\\\scriptsize calcola \code{nextAt}};
+  \node[boxg, minimum width=3.0cm] (alarm) at (10,0) {AlarmManager\\\scriptsize sveglia a \code{nextAt}};
+  \node[boxg, minimum width=3.0cm] (notif) at (-0.7,-2.4) {Notifica\\\scriptsize tocco $\to$ apre la nota};
+  \node[box, minimum width=3.0cm] (fired) at (5,-2.4) {\code{onReminderFired()}\\\scriptsize nuovo \code{nextAt}};
+  \node[boxo, minimum width=3.0cm] (recv) at (10,-2.4) {ReminderReceiver\\\scriptsize \code{goAsync()}};
+  \node[boxo, minimum width=3.0cm] (boot) at (-0.7,-4.6) {BootReceiver\\\scriptsize e avvio dell'app};
+  \node[box, minimum width=3.0cm] (resched) at (5,-4.6) {\code{rescheduleAllReminders()}};
+
+  \draw[arr] (editor) -- (save);
+  \draw[arr] (save) -- node[lbl, above] {\code{schedule()}} (alarm);
+  \draw[arr] (alarm) -- node[lbl, right] {all'ora prevista} (recv);
+  \draw[arr] (recv) -- (fired);
+  \draw[arr] (fired) -- node[lbl, above] {\code{showReminder()}} (notif);
+  \draw[arr, dashed] (fired.north east) -- node[lbl, sloped, above] {se si ripete: \code{schedule()}} (alarm.south west);
+  \draw[arr] (boot) -- (resched);
+  \draw[arr, dashed] (resched.east) -- (12.3,-4.6) |- node[lbl, pos=0.25, right] {\code{schedule()}\\per ogni\\\code{nextAt}} (alarm.east);
+\end{tikzpicture}%
+}
+\caption{Il ciclo di vita di un promemoria.}
+\label{fig:promemoria}
+\end{figure}
+
+\subsection{Salvare un promemoria}
+\code{NoteRepository.saveReminder(reminder)}:
+\begin{enumerate}
+  \item calcola \code{next = RecurrenceCalc.next(startAt, recurrence, after = adesso)};
+  \item inserisce (id 0) o aggiorna il promemoria con \code{nextAt = next};
+  \item se \code{next} esiste programma la sveglia, altrimenti la annulla;
+  \item sincronizza l'evento nel calendario (cap.~\ref{cap:calendario});
+  \item restituisce l'id.
+\end{enumerate}
+\code{deleteReminder(id)} annulla la sveglia, elimina l'eventuale evento del calendario e il
+promemoria.
+
+\subsection{Programmare le sveglie: \code{ReminderScheduler}}
+\file{reminder/ReminderScheduler.kt} usa l'\code{AlarmManager} di sistema con \emph{una sveglia
+per promemoria}:
+\begin{itemize}
+  \item il \code{PendingIntent} è un broadcast verso \code{ReminderReceiver} con l'extra
+        \code{EXTRA_REMINDER_ID}; il suo \emph{request code} è l'id del promemoria
+        (convertito in \code{Int}), così ogni promemoria ha un \code{PendingIntent} distinto e
+        programmarlo di nuovo sostituisce la sveglia precedente (\code{FLAG_UPDATE_CURRENT});
+        \code{FLAG_IMMUTABLE} è richiesto da Android 12;
+  \item il tipo \code{RTC_WAKEUP} sveglia il dispositivo se dorme;
+  \item se l'app può usare sveglie esatte (\code{canScheduleExact()}: sempre prima di Android 12,
+        poi solo con il permesso «Sveglie e promemoria») usa
+        \code{setExactAndAllowWhileIdle}, che scatta all'istante anche in modalità Doze;
+  \item altrimenti, o se la chiamata solleva \code{SecurityException} (permesso revocato nel
+        frattempo), usa \code{setAndAllowWhileIdle}, che Android può ritardare di qualche minuto;
+  \item \code{cancel(id)} annulla la sveglia ricostruendo lo stesso \code{PendingIntent}.
+\end{itemize}
+
+\subsection{Quando la sveglia scatta}
+\label{sec:ricevitori}
+\code{ReminderReceiver} (\file{reminder/Receivers.kt}) è un \code{BroadcastReceiver} non
+esportato (solo l'app può inviargli intent):
+\begin{enumerate}
+  \item legge \code{EXTRA_REMINDER_ID}; se manca (sveglie della versione 1, che portavano solo
+        l'id della nota) non fa nulla;
+  \item chiama \code{goAsync()}: Android concede al ricevitore il tempo di finire un lavoro
+        asincrono invece di considerarlo concluso al ritorno di \code{onReceive};
+  \item in \code{appScope} chiama \code{repository.onReminderFired(id)} e mostra la notifica;
+  \item in \code{finally} chiama \code{pending.finish()}.
+\end{enumerate}
+\code{onReminderFired(id)} calcola la prossima occorrenza a partire da
+$\max(\text{adesso}, \code{nextAt})$ (così non si riprogramma la stessa occorrenza se la
+sveglia arriva con qualche millisecondo di anticipo), salva il nuovo \code{nextAt} (anche
+\code{null}) e programma la sveglia successiva se c'è. Restituisce promemoria e nota per
+costruire la notifica; \code{null} se nel frattempo sono stati eliminati.
+
+\subsection{Le notifiche}
+\label{sec:notifiche}
+\code{NotificationHelper} (\file{reminder/NotificationHelper.kt}):
+\begin{itemize}
+  \item all'avvio dell'app crea il canale \code{"reminders"} («Promemoria») con importanza
+        \code{HIGH} (notifica con suono e banner); creare un canale già esistente non ha
+        effetti, quindi le scelte dell'utente nelle impostazioni di sistema sono rispettate;
+  \item \code{showReminder} non fa nulla se le notifiche sono disattivate;
+  \item titolo: il titolo della nota, o «Senza titolo»;
+  \item testo, in ordine di preferenza: il \code{message} del promemoria; l'inizio della nota
+        (\code{previewText()}); «Promemoria per questa nota». Lo stile \code{BigTextStyle}
+        mostra il testo intero quando la notifica è espansa;
+  \item categoria \code{REMINDER}, priorità alta (per Android precedenti all'8), si chiude al
+        tocco (\code{setAutoCancel});
+  \item il tocco apre \code{MainActivity} con \code{EXTRA_NOTE_ID}
+        (\code{FLAG_ACTIVITY_NEW_TASK | SINGLE_TOP}); il request code del
+        \code{PendingIntent} e l'id della notifica sono l'id del promemoria, quindi le
+        notifiche di promemoria diversi non si sovrascrivono, mentre una nuova occorrenza dello
+        stesso promemoria sostituisce la precedente;
+  \item un'eventuale \code{SecurityException} (permesso revocato) è ignorata.
+\end{itemize}
+
+\subsection{Dopo un riavvio o un aggiornamento}
+\code{BootReceiver} è esportato (deve ricevere broadcast di sistema) ma accetta solo tre azioni:
+\begin{itemize}
+  \item \code{BOOT_COMPLETED}: il telefono si è acceso;
+  \item \code{MY_PACKAGE_REPLACED}: l'app è stata aggiornata (le sveglie possono andare
+        perse);
+  \item \code{SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED}: l'utente ha concesso il
+        permesso delle sveglie esatte, quindi conviene riprogrammarle in modo preciso.
+\end{itemize}
+In tutti i casi chiama \code{rescheduleAllReminders()}, che riprogramma ogni promemoria con
+\code{nextAt} non nullo: all'istante previsto se è nel futuro, altrimenti fra 5 secondi. I
+promemoria «persi» a telefono spento arrivano quindi subito, e da lì riparte la catena delle
+ripetizioni. La stessa funzione è eseguita a ogni avvio dell'app.
+
+\subsection{Permessi}
+\begin{itemize}
+  \item \textbf{Notifiche} (Android 13+, \code{POST_NOTIFICATIONS}): chieste la prima volta che
+        si salva un promemoria (\code{rememberNotificationPermissionRequest}), non all'avvio
+        dell'app; se il permesso c'è già, non succede nulla.
+  \item \textbf{Sveglie esatte} (Android 12+, \code{SCHEDULE_EXACT_ALARM}): è un permesso
+        speciale che l'utente concede dalle impostazioni di sistema. Se manca, l'editor dei
+        promemoria mostra un avviso con il pulsante «Consenti», che apre la schermata di sistema
+        (\code{ACTION_REQUEST_SCHEDULE_EXACT_ALARM}); lo stesso fa la voce «Promemoria
+        precisi» delle impostazioni. Lo stato è riletto a ogni \code{ON_RESUME}, quindi
+        l'avviso sparisce appena si torna nell'app dopo averlo concesso.
+\end{itemize}
+
+% -----------------------------------------------------------------------------
+\section{L'interfaccia dei promemoria}
+\label{sec:promemoria-ui}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Toccando la sveglia di una nota si apre l'elenco dei suoi promemoria, con data della prossima
+notifica, descrizione della ripetizione e testo. Da lì se ne aggiunge uno nuovo o se ne modifica
+uno esistente. Se la nota non ha ancora promemoria, si apre direttamente l'editor. L'editor
+mostra in tempo reale le prossime tre date, così si vede subito se la regola fa ciò che si
+intende.
+\end{panoramica}
+
+\dettagli
+Tutto è in \file{ui/components/Reminders.kt}.
+
+\subsection{L'elenco: \code{NoteRemindersDialog}}
+\begin{itemize}
+  \item Un \code{ModalBottomSheet} con, per ogni promemoria: la prossima data (o «Concluso»),
+        il riassunto della ripetizione (\code{repeatSummary}, per esempio «Ogni settimana: lun,
+        gio · 3 volte»), il messaggio tra virgolette, «Nel calendario» se è anche un evento;
+        un'icona sveglia o ripetizione, colorata se il promemoria è attivo; un cestino.
+  \item Se la nota non aveva promemoria all'apertura, l'editor si apre subito e chiuderlo
+        chiude tutto (\code{startedEmpty}); altrimenti chiuderlo torna all'elenco.
+  \item Mentre l'editor è aperto il \emph{bottom sheet} viene nascosto: è una finestra separata
+        e resterebbe sopra all'editor, che invece è disegnato nella finestra dell'app.
+  \item Dopo il salvataggio viene chiesto, se serve, il permesso delle notifiche.
+\end{itemize}
+
+\subsection{L'editor: \code{ReminderEditor}}
+È un \code{FullScreenPanel} (\S\ref{sec:componenti}) con «Salva» in alto a destra e queste
+sezioni:
+\begin{enumerate}
+  \item \textbf{Quando}: data e ora, scelte con i selettori Material~3. Per un promemoria nuovo
+        il default è la prossima ora piena (per esempio alle 14:20 propone le 15:00). La data non
+        può essere nel passato. Il selettore dell'ora segue l'impostazione 12/24 ore del
+        telefono.
+  \item \textbf{Testo della notifica} facoltativo («Se lo lasci vuoto, viene mostrato l'inizio
+        della nota.»).
+  \item \textbf{Aggiungi al calendario}: interruttore e scelta del calendario
+        (cap.~\ref{cap:calendario}).
+  \item \textbf{Ripeti}: scelte a pastiglia (Non ripetere, Ogni giorno, Ogni settimana, Ogni
+        mese, Ogni anno); poi «Ogni [N] giorni/settimane/\ldots» (N da 1 a 999); per la
+        settimana, i giorni nell'ordine della lingua (lunedì per primo in italiano, domenica in
+        inglese USA); per il mese, la spiegazione del giorno («Il giorno 31 di ogni mese. Nei
+        mesi più corti, l'ultimo giorno del mese.»).
+  \item \textbf{Termina}: Mai / Dopo [N] volte (da 1 a 9999) / Il [data], con data minima
+        uguale alla data di inizio. Toccare il campo numerico o la data seleziona anche
+        l'opzione corrispondente.
+  \item \textbf{Prossime date}: \code{RecurrenceCalc.upcoming(start, rule, adesso, 3)},
+        ricalcolato a ogni modifica; se è vuoto compare in rosso «Nessuna data futura con
+        queste impostazioni: controlla data, ora e ripetizione.».
+  \item avviso sulle sveglie esatte (se serve) e, per un promemoria esistente, «Elimina
+        promemoria».
+\end{enumerate}
+
+\paragraph{Validazione.} «Salva» è attivo solo se esiste almeno una data futura e, per la
+ripetizione settimanale, almeno un giorno è selezionato. I campi numerici accettano solo cifre
+(al massimo 4) e i valori sono limitati con \code{coerceIn}.
+
+\paragraph{Comodità.} Se il promemoria settimanale ha selezionato solo il giorno della data
+iniziale e si cambia la data, il giorno selezionato segue la nuova data. Il default per «Il
+[data]» è tre mesi dopo l'inizio; per «Dopo N volte» è 3.
+
+\paragraph{Costruzione dell'entità.} \code{build()} crea la \code{ReminderEntity} dai campi:
+\code{weekDays} solo per la ripetizione settimanale, \code{repeatEnd = NEVER} se non si ripete,
+\code{endEpochDay} solo per \code{UNTIL}, messaggio vuoto salvato come \code{null}; conserva
+\code{id} e \code{calendarEventId} di un promemoria esistente.
+
+\subsection{Testi localizzati}
+\code{rememberWhenFormatter()} formatta una data come «lun 14 dic 2026, 15:00» nella lingua
+dell'app (giorno della settimana abbreviato + data e ora nel formato locale).
+\code{repeatSummary} compone il riassunto con stringhe \emph{plurali}
+(\code{R.plurals.repeat_daily}, \ldots), che gestiscono «Ogni giorno» / «Ogni 3 giorni» in
+entrambe le lingue.

@@ -1,0 +1,171 @@
+% =============================================================================
+\chapter{Impostazioni, tema, lingue e componenti comuni}
+\label{cap:impostazioni}
+% =============================================================================
+
+\begin{panoramica}
+Le impostazioni raccolgono le scelte che valgono per tutta l'app: lingua, tema, vista
+predefinita dell'elenco, la gestione dei tag, lo stato dei promemoria precisi e il calendario
+dei promemoria. L'aspetto dell'app segue lo stile Material~3 di Android e, sui telefoni con
+Android 12 o successivi, prende i colori dallo sfondo del telefono. L'app parla inglese e
+italiano.
+\end{panoramica}
+
+% -----------------------------------------------------------------------------
+\section{La schermata Impostazioni}
+\label{sec:impostazioni}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Ogni scelta ha effetto immediato, senza pulsanti di conferma.
+\end{panoramica}
+
+\dettagli
+\code{SettingsScreen} (\file{ui/settings/SettingsScreen.kt}) legge e scrive direttamente
+\code{SettingsStore} (non ha un ViewModel). Le sezioni:
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{10.2cm}}
+\toprule
+\textbf{Voce} & \textbf{Comportamento} \\
+\midrule
+\endhead
+Lingua & Predefinita di sistema / English / Italiano. Cambiandola, AppCompat ricrea
+  l'Activity nella nuova lingua (\S\ref{sec:lingue}). \\
+Tema & Predefinito di sistema / Chiaro / Scuro (\S\ref{sec:tema}). \\
+Vista predefinita & Vista ad albero / Vista a icone: la stessa preferenza del pulsante nella
+  schermata principale. \\
+Gestisci tag & Apre la schermata dei tag. \\
+Promemoria precisi & «Attivi» oppure «Disattivati: tocca per consentire»; il tocco apre le
+  impostazioni di sistema delle sveglie esatte. Riletto a ogni ritorno nell'app. \\
+Calendario per i promemoria & Nome e account del calendario scelto, o «Non scelto»; il tocco
+  apre la scelta (\S\ref{sec:scelta-calendario}). \\
+Informazioni & Versione dell'app, letta da \code{BuildConfig.VERSION_NAME} (la build ha
+  \code{buildConfig = true}). \\
+\bottomrule
+\end{longtable}
+
+% -----------------------------------------------------------------------------
+\section{Tema chiaro e scuro}
+\label{sec:tema}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Il tema può seguire quello del sistema oppure essere forzato chiaro o scuro. Su Android 12 e
+successivi i colori dell'app si armonizzano con lo sfondo del telefono («Material You»); sulle
+versioni precedenti si usa una tavolozza fissa sui toni dell'indaco.
+\end{panoramica}
+
+\dettagli
+\paragraph{Scelta chiaro/scuro.} \code{SettingsStore.applyThemeMode()} chiama
+\code{AppCompatDelegate.setDefaultNightMode} con \code{MODE_NIGHT_FOLLOW_SYSTEM},
+\code{MODE_NIGHT_NO} o \code{MODE_NIGHT_YES}. AppCompat applica la modalità notte alla
+configurazione delle Activity, quindi \code{isSystemInDarkTheme()} in Compose restituisce il
+valore scelto nell'app, non solo quello di sistema. Per questo il tema XML di base è
+\code{Theme.AppCompat.DayNight.NoActionBar} e la modalità è applicata già in
+\code{NoteNestApp.onCreate}, prima che si apra qualunque schermata.
+
+\paragraph{Colori.} \code{NoteNestTheme} (\file{ui/theme/Theme.kt}):
+\begin{itemize}
+  \item su Android 12+ (API 31) usa \code{dynamicLightColorScheme} /
+        \code{dynamicDarkColorScheme} (colori dinamici dal sistema);
+  \item altrimenti una tavolozza fissa: primario \texttt{\#3F51B5} (indaco), secondario
+        \texttt{\#5C6BC0}, terziario \texttt{\#E65100} (arancio) per il tema chiaro; versioni più
+        chiare (\texttt{\#B4BEFF}, \texttt{\#C5CAE9}, \texttt{\#FFB68C}) per quello scuro.
+\end{itemize}
+Il colore \emph{terziario} è usato per gli elementi legati ai promemoria (icona della sveglia,
+etichette delle date), che risaltano così sul resto.
+
+\paragraph{Da bordo a bordo.} L'app disegna anche sotto le barre di sistema
+(\code{enableEdgeToEdge}); gli \code{Scaffold} di Material~3 e i \code{FullScreenPanel}
+aggiungono i margini necessari (\emph{insets}). Su Android 15 questo comportamento è
+obbligatorio.
+
+\paragraph{Icona.} L'icona è adattiva (\file{res/mipmap-anydpi/ic_launcher.xml}): una nota
+inclinata in un nido arancione su sfondo azzurro \texttt{\#2D7FF9}, disegnata in vettoriale
+(\file{res/drawable/ic_launcher_foreground.xml}), con un livello monocromatico separato per
+le icone a tema di Android 13+. L'icona delle notifiche è \file{res/drawable/ic_notification.xml}.
+
+% -----------------------------------------------------------------------------
+\section{Lingue}
+\label{sec:lingue}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+L'app è tradotta in inglese (lingua predefinita) e italiano. Normalmente segue la lingua del
+telefono; dalle impostazioni si può scegliere una lingua diversa solo per NoteNest. Anche date
+e giorni della settimana seguono la lingua scelta.
+\end{panoramica}
+
+\dettagli
+\begin{itemize}
+  \item I testi sono in \file{res/values/strings.xml} (inglese, usato come ripiego) e
+        \file{res/values-it/strings.xml} (italiano), circa 180 risorse ciascuno, fra stringhe
+        semplici e \emph{plurals}. Nel codice non ci sono testi scritti direttamente:
+        tutto passa da \code{stringResource} / \code{pluralStringResource}.
+  \item \code{resourceConfigurations += listOf("en", "it")} in \file{app/build.gradle.kts}
+        esclude dall'APK le traduzioni delle librerie in altre lingue: l'app non mostra mai
+        un'interfaccia mista.
+  \item \file{res/xml/locales_config.xml}, dichiarato nel manifest, comunica ad Android 13+
+        le lingue disponibili, che compaiono così anche nelle impostazioni di sistema
+        «Lingue delle app».
+  \item \code{SettingsStore.setLanguage(tag)} chiama
+        \code{AppCompatDelegate.setApplicationLocales} (lista vuota = lingua di sistema). Su
+        Android 13+ è il sistema a ricordare la scelta; sulle versioni precedenti la memorizza
+        AppCompat grazie al servizio \code{AppLocalesMetadataHolderService} con
+        \code{autoStoreLocales = true}, dichiarato nel manifest.
+  \item Le date sono formattate con \code{DateTimeFormatter.ofLocalized...} usando la
+        \code{Locale} della configurazione corrente (\code{LocalConfiguration}), quindi seguono
+        la lingua dell'app; il primo giorno della settimana viene da \code{WeekFields.of(locale)}.
+\end{itemize}
+
+% -----------------------------------------------------------------------------
+\section{Componenti condivisi}
+\label{sec:componenti}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Alcuni elementi dell'interfaccia sono usati in più schermate: i dialog per scrivere un nome o
+confermare un'eliminazione, i pannelli a schermo intero, i campi di testo senza bordo. Sono
+raccolti nel package \code{ui.components} per avere un comportamento uniforme.
+\end{panoramica}
+
+\dettagli
+\begin{longtable}{>{\raggedright\arraybackslash}p{3.8cm} >{\raggedright\arraybackslash}p{10.0cm}}
+\toprule
+\textbf{Componente} & \textbf{Descrizione} \\
+\midrule
+\endhead
+\code{FullScreenPanel} & Pannello a schermo intero disegnato \emph{nella finestra
+  dell'Activity}, sopra la schermata corrente (va chiamato dopo lo \code{Scaffold}). Aggiunge i
+  margini della barra di navigazione e della tastiera, intercetta Indietro e, con una
+  \code{Surface}, blocca i tocchi verso la schermata sottostante. Usato dall'editor dei
+  promemoria e dalla cronologia versioni. \\
+\code{TextInputDialog} & Dialog con un campo di testo: all'apertura il testo iniziale è tutto
+  selezionato e il campo riceve il focus (dopo un frame); «OK»/«Crea» è attivo solo con testo
+  non vuoto; anche il tasto Fine della tastiera conferma. \\
+\code{ConfirmDialog} & Titolo, messaggio e pulsante di conferma in rosso. \\
+\code{TagEditDialog}, \code{TagPickerDialog} & Vedi \S\ref{sec:tag-ui}. \\
+\code{MoveDialog} & Vedi \S\ref{sec:menu-opzioni}. \\
+\code{NoteRemindersDialog}, \code{ReminderEditor} & Vedi \S\ref{sec:promemoria-ui}. \\
+\code{PlainTextField} & \code{BasicTextField} senza bordo con segnaposto e cursore nel colore
+  primario. \\
+\code{FocusOnRequest} & Dà il focus a un campo quando il ViewModel lo richiede
+  (\S\ref{sec:elenchi}). \\
+\code{OptionRow} & Riga con pulsante di opzione, usata nelle impostazioni. \\
+\code{TagChip}, \code{TagRow}, \code{ColorDot}, \code{ColorPalette} & Etichette e colori dei
+  tag. \\
+\bottomrule
+\end{longtable}
+
+\begin{nota}[Perché \code{FullScreenPanel} e non un \code{Dialog}]
+Fino alla versione 0.3.2 l'editor dei promemoria e la cronologia erano \code{Dialog} a schermo
+intero. Un dialog ha una propria finestra che non riceve in modo affidabile le dimensioni delle
+barre di sistema: su Android 15 la parte bassa dell'editor (con il pulsante «Elimina») finiva
+sotto la barra di navigazione. La 0.3.2 ha provato ad aggiungere i margini al dialog; la 0.3.3
+ha risolto il problema alla radice disegnandoli nella finestra dell'Activity, dove le altre
+schermate gestiscono già gli \emph{insets}.
+\end{nota}
+
+\paragraph{Utilità di formattazione} (\file{util/Format.kt}). \code{rememberDateTimeFormatter()}
+restituisce una funzione che formatta millisecondi come data media + ora breve nella lingua
+dell'app (per «Modificata \ldots» e per la cronologia); è ricreata solo se cambia la lingua.

@@ -1,0 +1,74 @@
+% =============================================================================
+\chapter{Tag}
+\label{cap:tag}
+% =============================================================================
+
+\begin{panoramica}
+I tag sono etichette colorate che si attaccano alle note per ritrovarle e riconoscerle a colpo
+d'occhio, indipendentemente dalla cartella in cui si trovano. Ogni tag ha un nome e un colore
+scelto da una tavolozza di 20 colori. Una nota può avere più tag e lo stesso tag può stare su
+molte note. I tag si creano al volo mentre li si assegna a una nota, oppure dalla schermata
+«Gestisci tag», che mostra anche quante note usano ciascun tag.
+\end{panoramica}
+
+% -----------------------------------------------------------------------------
+\section{Dati}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Un tag è salvato una sola volta; le note vi fanno riferimento. Rinominare o ricolorare un tag
+cambia quindi il suo aspetto su tutte le note. Eliminare un tag lo toglie dalle note senza
+toccare le note stesse.
+\end{panoramica}
+
+\dettagli
+\begin{itemize}
+  \item Tabella \code{tags} con \code{name} e \code{color} (ARGB, \S\ref{sec:schema}); tabella
+        di collegamento \code{note_tags}. Le chiavi esterne in cascata eliminano i
+        collegamenti quando si elimina un tag o una nota.
+  \item \code{setNoteTags(noteId, tagIds)} sostituisce in blocco l'insieme dei tag di una nota,
+        in una transazione Room (\code{withTransaction}): nessuno osserva mai uno stato
+        intermedio senza tag.
+  \item I nomi sono ripuliti con \code{trim()}. Non c'è un vincolo di unicità: due tag
+        possono avere lo stesso nome (e magari colori diversi).
+  \item I tag di una nota sono mostrati in ordine alfabetico senza distinzione di maiuscole.
+\end{itemize}
+
+% -----------------------------------------------------------------------------
+\section{Interfaccia}
+\label{sec:tag-ui}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Il colore del testo di ogni etichetta è nero o bianco, scelto automaticamente per essere
+leggibile sul colore del tag. Eliminare un tag che non è usato da nessuna nota è immediato; se
+è usato, l'app chiede prima conferma dicendo quante note lo perderanno.
+\end{panoramica}
+
+\dettagli
+\paragraph{\code{TagChip} e \code{TagRow}} (\file{ui/components/Tags.kt}). Un'etichetta è una
+\code{Surface} a pillola con il colore del tag. Il colore del testo è dato da
+\code{contentColorFor(background)}: nero se la luminanza relativa del colore supera
+$0{,}179$, bianco altrimenti. $0{,}179$ è la soglia in cui il contrasto WCAG con il nero e con
+il bianco si equivalgono, quindi la scelta massimizza sempre il contrasto. \code{TagRow} dispone
+le etichette in una \code{FlowRow} (vanno a capo) e, con \code{maxTags}, ne mostra solo le
+prime seguite da «+N» (la vista a icone ne mostra al massimo due).
+
+\paragraph{\code{TagPickerDialog}} (\file{ui/components/Dialogs.kt}). Elenco di tutti i tag con
+casella di selezione e pallino del colore; lo stato della selezione è locale al dialog e viene
+salvato solo con «Salva». Il pulsante «Nuovo tag» apre \code{TagEditDialog}; il tag creato viene
+inserito nel database e \emph{selezionato automaticamente} (la callback \code{onCreated(id)}
+aggiunge l'id alla selezione corrente).
+
+\paragraph{\code{TagEditDialog}.} Campo per il nome, tavolozza (\code{ColorPalette}) e
+un'anteprima dell'etichetta. Un tag nuovo parte con un colore casuale della tavolozza
+(\code{TagPalette.random()}). La tavolozza ha 20 colori Material (dal rosso al grigio
+ardesia), il selezionato ha un bordo e un segno di spunta del colore di contrasto.
+
+\paragraph{\code{TagsScreen}} (\file{ui/tags/TagsScreen.kt}). Con il suo \code{TagsViewModel}
+osserva \code{tagsWithCounts} e mostra per ogni tag l'etichetta e «N note» (stringa
+\emph{plurale}, che gestisce singolare e plurale in entrambe le lingue). Un tocco apre la
+modifica; l'icona cestino elimina subito un tag non usato oppure, se \code{noteCount > 0}, apre
+una conferma («Il tag "X" è usato in N note. Eliminandolo verrà rimosso da tutte.»). Il pulsante
+flottante crea un tag. Lo stato iniziale \code{null} distingue «sto caricando» da «nessun tag»,
+così la schermata vuota non lampeggia all'apertura.

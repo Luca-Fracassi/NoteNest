@@ -1,0 +1,11 @@
+# File temporanei di LaTeX (il PDF finale è NoteNest-documentazione-tecnica.pdf)
+*.aux
+*.log
+*.toc
+*.out
+*.lof
+*.lot
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+main.pdf

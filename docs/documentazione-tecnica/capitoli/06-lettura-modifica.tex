@@ -1,0 +1,407 @@
+% =============================================================================
+\chapter{Lettura e modifica di una nota}
+\label{cap:lettura-modifica}
+% =============================================================================
+
+\begin{panoramica}
+Una nota si apre in \textbf{lettura}: si vede com'è, senza rischiare di modificarla per sbaglio.
+In lettura si possono comunque spuntare le voci delle liste di cose da fare, aprire immagini e
+allegati, toccare i link. Il pulsante con la matita passa alla \textbf{modifica}: il titolo e i
+blocchi diventano modificabili, in alto compaiono i pulsanti Annulla/Ripeti e la barra per
+inserire nuovi blocchi. Non esiste un pulsante «Salva»: le modifiche si salvano da sole quando
+si esce dalla modifica, quando si lascia la schermata o quando l'app va in background.
+\end{panoramica}
+
+% -----------------------------------------------------------------------------
+\section{Struttura della schermata}
+\label{sec:note-screen}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+La barra in alto cambia a seconda della modalità. In lettura offre promemoria, tag e un menu
+con cronologia versioni, sposta ed elimina. In modifica offre annulla, ripeti, il pulsante che
+mostra o nasconde la barra dei blocchi e il segno di spunta per finire.
+\end{panoramica}
+
+\dettagli
+\code{NoteScreen} (\file{ui/note/NoteScreen.kt}) è uno \code{Scaffold} con:
+\begin{itemize}
+  \item \textbf{barra superiore} (una \code{Column} con tre elementi):
+    \begin{enumerate}
+      \item la \code{TopAppBar}, con le azioni della modalità corrente;
+      \item la \code{EditToolbar} (barra di inserimento dei blocchi), visibile con
+            un'animazione solo in modifica e se la preferenza \code{block_bar} è attiva;
+      \item la \code{TextFormatBar} (barra di formattazione, cap.~\ref{cap:testo}), visibile
+            quando in modifica c'è un blocco di testo attivo.
+    \end{enumerate}
+    Stando nella barra superiore, queste barre non vengono mai coperte dalla tastiera;
+  \item \textbf{pulsante flottante} con la matita, solo in lettura;
+  \item \textbf{contenuto}: una \code{Column} scorrevole con \code{imePadding()} (il contenuto
+        si restringe quando compare la tastiera) e 96\,dp di spazio in fondo; mostra
+        \code{NoteReader} o \code{NoteEditor};
+  \item \textbf{dialog}: un enum \code{NoteDialog} (\code{TAGS}, \code{REMINDER}, \code{MOVE},
+        \code{DELETE}, \code{VERSIONS}) più il visualizzatore di immagini e il dialog dei link.
+\end{itemize}
+
+Se la nota non esiste più (stato \code{Missing}, per esempio eliminata da un'altra parte) la
+schermata torna indietro da sola.
+
+\subsection*{Lo stato del \code{NoteViewModel}}
+\code{NoteViewModel} (\file{ui/note/NoteViewModel.kt}) tiene due rappresentazioni della nota:
+\begin{itemize}
+  \item lo \textbf{stato salvato}, \code{state: StateFlow<NoteState>}, che osserva il database
+        e vale \code{Loading}, \code{Missing} o \code{Loaded(NoteUi)}. \code{NoteUi} contiene la
+        nota, i tag ordinati, i blocchi decodificati e i promemoria ordinati per prossima
+        occorrenza (quelli conclusi in fondo). È ciò che mostra la lettura;
+  \item la \textbf{bozza} di modifica, in stati Compose osservabili: \code{isEditing},
+        \code{title}, \code{blocks} (una \code{mutableStateListOf<Block>}), più gli stati
+        dell'editor di testo formattato (\code{richStates}), il blocco di testo attivo
+        (\code{activeTextBlockId}) e le richieste di focus (\code{focusRequest}).
+\end{itemize}
+Durante la modifica lo stato salvato e la bozza possono differire; la bozza viene scritta nel
+database al salvataggio.
+
+% -----------------------------------------------------------------------------
+\section{La modalità lettura}
+\label{sec:lettura}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+In lettura la nota mostra, nell'ordine: il titolo (o «Senza titolo»), i tag, un'etichetta per
+ogni promemoria in arrivo (con l'icona di ripetizione se si ripete), la data dell'ultima
+modifica e i blocchi. Toccando i tag o un promemoria si aprono i rispettivi editor.
+\end{panoramica}
+
+\dettagli
+\code{NoteReader} disegna l'intestazione e poi un \code{BlockView} per blocco
+(\file{ui/note/BlockViews.kt}), ciascuno dentro \code{key(block.id)}:
+\begin{itemize}
+  \item \textbf{testo}: se ha \code{html} è mostrato con \code{RichTextView} (formattazione e
+        link cliccabili), altrimenti come testo semplice; in entrambi i casi dentro una
+        \code{SelectionContainer}, quindi il testo si può selezionare e copiare. I blocchi di
+        testo vuoti non vengono mostrati;
+  \item \textbf{elenchi}: puntino o numero nel colore primario; le voci vuote sono saltate
+        (e la numerazione conta solo le voci mostrate);
+  \item \textbf{liste di cose da fare}: casella e testo, barrato e attenuato se spuntato.
+        Toccare la riga o la casella chiama \code{toggleSavedItem}, che inverte lo stato e
+        salva \emph{subito} la nota con \code{repo.saveNote} (senza passare dalla bozza);
+  \item \textbf{immagini}: larghezza pari alla frazione \code{width} (minimo 25\%), angoli
+        arrotondati, didascalia centrata; un tocco apre \code{ImageViewerDialog}, a schermo
+        intero su sfondo nero, con zoom a due dita da 1$\times$ a 5$\times$ e trascinamento
+        (quando lo zoom torna a 1 l'immagine si ricentra);
+  \item \textbf{tabelle}: \code{TableView}, scorrevole in orizzontale, celle larghe
+        \code{TableCellWidth = 140.dp}, prima riga in grassetto e su sfondo diverso se è
+        un'intestazione;
+  \item \textbf{allegati}: \code{FileCard} con nome, dimensione formattata
+        (\code{Formatter.formatShortFileSize}) e icona «apri»; un tocco apre il file con
+        un'app esterna (\S\ref{sec:allegati-ui}).
+\end{itemize}
+Se tutti i blocchi sono vuoti compare la scritta «Questa nota è vuota. Tocca la matita per iniziare a scrivere.».
+
+% -----------------------------------------------------------------------------
+\section{Il ciclo di vita della modifica e il salvataggio}
+\label{sec:salvataggio}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Entrando in modifica, l'app fa una copia di lavoro della nota e conserva la versione precedente
+nella cronologia. Mentre si scrive, nulla viene scritto nel database a ogni tasto: la copia di
+lavoro viene salvata quando si tocca la spunta, quando si torna indietro, quando si chiude la
+schermata o quando si passa a un'altra app. Una nota nuova lasciata del tutto vuota viene
+eliminata invece di restare come nota «fantasma».
+\end{panoramica}
+
+\dettagli
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[node distance=9mm and 18mm]
+  \node[box, minimum width=3.2cm] (read) {Lettura\\\scriptsize \code{isEditing = false}};
+  \node[boxo, right=34mm of read, minimum width=3.2cm] (edit) {Modifica\\\scriptsize \code{isEditing = true}};
+  \node[boxg, below=16mm of edit, minimum width=3.2cm] (db) {Database};
+  \node[boxg, below=16mm of read, minimum width=3.2cm] (hist) {Cronologia\\versioni};
+
+  \draw[arr] ($(read.east)+(0,0.18)$) -- node[lbl, above] {matita / \code{edit=true}\\\code{beginEditing()}} ($(edit.west)+(0,0.18)$);
+  \draw[arr] ($(edit.west)+(0,-0.18)$) -- node[lbl, below] {spunta o Indietro\\\code{finishEditing()}} ($(read.east)+(0,-0.18)$);
+  \draw[arr, dashed] (edit.south) -- node[lbl, left] {\code{save()}: spunta, \code{ON_STOP},\\uscita (\code{onCleared})} (db.north);
+  \draw[arr, dashed] (read.south) -- node[lbl, left] {\code{snapshotVersion()}\\all'ingresso in modifica} (hist.north);
+  \draw[arr, dashed, color=nngreen] (read.north) -- ++(0,0.6) -| node[lbl, pos=0.25, above] {spunta di una voce in lettura: salvataggio immediato} ($(db.east)+(0.6,0)$) -- (db.east);
+\end{tikzpicture}
+\caption{Passaggi fra lettura e modifica e momenti in cui i dati vengono scritti.}
+\label{fig:ciclo-modifica}
+\end{figure}
+
+\subsection{Ingresso in modifica}
+\code{beginEditing(note)} viene chiamato dal pulsante matita (\code{startEditing()}) o, se la
+rotta contiene \code{edit=true}, dall'\code{init} del ViewModel dopo aver letto la nota dal
+database. Esegue:
+\begin{enumerate}
+  \item copia titolo e blocchi decodificati nella bozza; se non ci sono blocchi ne aggiunge uno
+        di testo vuoto, così c'è subito dove scrivere;
+  \item azzera gli stati dell'editor e i flag (\code{dirty = false});
+  \item se il titolo è vuoto chiede il focus sul titolo (\code{TITLE_FOCUS_ID});
+  \item crea gli stati del testo formattato di tutti i blocchi di testo \emph{prima} di
+        registrare lo stato iniziale di annulla/ripeti: l'editor normalizza l'HTML e, se non lo
+        si facesse subito, il solo aprire l'editor sembrerebbe una modifica;
+  \item inizializza la cronologia di annulla/ripeti con lo stato attuale
+        (cap.~\ref{cap:annulla-versioni});
+  \item in background, salva la nota com'era prima di questa modifica nella cronologia delle
+        versioni (\code{repo.snapshotVersion}).
+\end{enumerate}
+
+\subsection{Il flag \code{dirty} e il salvataggio}
+Ogni modifica della bozza passa da \code{onChanged()}, che imposta \code{dirty = true} (e
+gestisce annulla/ripeti). \code{save()}:
+\begin{enumerate}
+  \item non fa nulla se non si è in modifica, se la bozza non è cambiata o se la nota è stata
+        eliminata;
+  \item copia il testo formattato dagli editor nei blocchi (\code{syncRichText()});
+  \item prepara uno \code{Snapshot(title.trim(), blocchi senza quelli vuoti)} in
+        \code{pending} e rimette \code{dirty = false};
+  \item lancia \code{persist()} in \code{appScope}, non nel \code{viewModelScope}: il
+        salvataggio deve completarsi anche se la schermata si sta chiudendo.
+\end{enumerate}
+\code{persist()} prende \code{saveMutex}, legge e azzera \code{pending} e chiama
+\code{repo.saveNote}. Con il mutex due salvataggi ravvicinati non si sovrappongono, e poiché
+\code{pending} contiene sempre l'ultima bozza, un salvataggio in coda scrive comunque la
+versione più recente (o niente, se l'ha già scritta il precedente).
+
+\paragraph{Blocchi vuoti.} \code{withoutBlankBlocks()} toglie i blocchi di testo, elenco e
+lista vuoti; tabelle, immagini e file restano (una tabella vuota appena inserita è
+un'intenzione dell'utente).
+
+\paragraph{Quando si salva.}
+\begin{itemize}
+  \item \textbf{spunta} o \textbf{Indietro} in modifica: \code{finishEditing()} annulla
+        un eventuale passo di annulla in attesa, salva e torna in lettura;
+  \item \textbf{app in background}: \code{LifecycleEventEffect(ON_STOP) { vm.save() }};
+  \item \textbf{schermata distrutta} (\code{onCleared()}): se c'è una bozza modificata la mette
+        in \code{pending}; poi, \emph{nella stessa coroutine}, la salva e chiama
+        \code{repo.deleteIfEmpty(noteId)}. L'ordine garantisce che il controllo «la nota è
+        vuota?» avvenga dopo aver scritto l'ultima bozza.
+\end{itemize}
+
+\subsection{Note vuote}
+\begin{itemize}
+  \item \code{isDraftBlank()} è vero se titolo e blocchi della bozza sono vuoti e la nota non ha
+        tag né promemoria. In quel caso uscire dalla modifica (spunta o Indietro) torna
+        direttamente all'elenco invece di mostrare una lettura vuota.
+  \item All'uscita, \code{deleteIfEmpty} elimina la nota se è vuota anche nel database. È il
+        meccanismo che scarta le note create con il pulsante «+» e poi abbandonate.
+\end{itemize}
+
+\subsection{Eliminazione dalla nota}
+\code{delete(onDone)} imposta \code{deleted = true} (così \code{save()} e \code{onCleared()} non
+riscrivono la nota) ed esce dalla modifica, poi chiama \code{repo.deleteNote} e infine torna
+indietro.
+
+% -----------------------------------------------------------------------------
+\section{Inserire, spostare ed eliminare blocchi}
+\label{sec:inserire-blocchi}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+La barra di inserimento ha un pulsante per ogni tipo di blocco. Il nuovo blocco viene messo
+subito dopo quello su cui si sta lavorando (o in fondo) e riceve il cursore. Accanto a ogni
+blocco, un piccolo menu permette di spostarlo su o giù, eliminarlo o convertirlo (per esempio da
+elenco puntato a numerato, o da elenco a testo).
+\end{panoramica}
+
+\dettagli
+\paragraph{Barra di inserimento.} \code{EditToolbar} mostra sette pulsanti, uno per valore di
+\code{NewBlockType}: \code{TEXT}, \code{BULLETS}, \code{NUMBERED}, \code{CHECKLIST},
+\code{IMAGE}, \code{TABLE}, \code{FILE}. Il pulsante in alto a destra (icona «+» in un
+riquadro) la mostra o la nasconde e la scelta è ricordata nelle preferenze per tutte le note.
+
+\paragraph{Dove finisce il nuovo blocco.} \code{insertBlock(block)} cerca il blocco con il focus
+più recente (\code{focusedBlockId}, aggiornato da \code{onBlockFocused} quando un blocco riceve
+il focus; il titolo lo azzera):
+\begin{itemize}
+  \item se è un blocco di testo vuoto e il nuovo blocco non è di testo, lo \emph{sostituisce}
+        (evita di lasciare un paragrafo vuoto sopra una tabella o un elenco appena inseriti);
+  \item altrimenti inserisce il nuovo blocco subito dopo;
+  \item se nessun blocco ha avuto il focus, lo aggiunge in fondo.
+\end{itemize}
+Il nuovo blocco diventa quello «corrente», quindi inserimenti successivi si accodano in ordine.
+Dopo \code{addBlock}, il focus va al blocco (o alla sua prima voce, per gli elenchi).
+
+\paragraph{Immagini e file.} Questi tipi richiedono di scegliere qualcosa sul dispositivo:
+\begin{itemize}
+  \item immagini: selettore di foto di sistema
+        (\code{ActivityResultContracts.PickMultipleVisualMedia(10)}, solo immagini, fino a 10
+        alla volta, senza bisogno di permessi di accesso alla memoria);
+  \item file: selettore di documenti (\code{OpenMultipleDocuments}, qualsiasi tipo
+        \code{*/*}).
+\end{itemize}
+Per ogni URI scelto \code{addImages}/\code{addFiles} importa il file (\S\ref{sec:allegati}) e
+inserisce un \code{ImageBlock} o un \code{FileBlock}. Se l'importazione fallisce, il ViewModel
+emette un evento su \code{importErrors} (uno \code{SharedFlow}) e la schermata mostra il
+messaggio «Impossibile importare il file».
+
+\paragraph{Il menu di ogni blocco.} \code{BlockEditor} (\file{ui/note/BlockEditors.kt}) affianca
+a ogni blocco un pulsante \code{MoreVert} che apre un menu:
+\begin{itemize}
+  \item \textbf{elenco}: «Converti in elenco numerato»/«Converti in elenco puntato» (inverte
+        \code{ordered}) e «Converti in testo»;
+  \item \textbf{lista di cose da fare}: «Converti in testo»;
+  \item \textbf{immagine}: dimensioni predefinite piccola (33\%), media (50\%), grande (75\%),
+        larghezza intera (100\%), con un segno di spunta su quella attuale;
+  \item \textbf{tabella}: casella «Prima riga come intestazione»;
+  \item \textbf{per tutti}: «Sposta su», «Sposta giù» (disabilitati al primo/ultimo posto) ed
+        «Elimina blocco».
+\end{itemize}
+Spostare, eliminare, convertire e inserire sono modifiche \emph{strutturali}: registrano subito
+un passo di annulla (\code{onChanged(immediate = true)}).
+
+% -----------------------------------------------------------------------------
+\section{Titolo, elenchi e liste di cose da fare}
+\label{sec:elenchi}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Gli elenchi si comportano come in un normale programma di scrittura: Invio crea una nuova voce;
+Invio su una voce vuota in fondo esce dall'elenco e continua con un paragrafo di testo;
+Cancella su una voce vuota la elimina e riporta il cursore alla voce precedente. Incollando
+più righe in una voce si ottengono più voci. Nel titolo, Invio porta al primo blocco.
+\end{panoramica}
+
+\dettagli
+\paragraph{Campi di testo.} Titolo, voci di elenco, didascalie e celle usano
+\code{PlainTextField} (\file{ui/components/PlainTextField.kt}), un \code{BasicTextField} senza
+bordi con segnaposto: in modifica la nota ha lo stesso aspetto che in lettura.
+
+\paragraph{Titolo.} Se il testo contiene un a capo (tasto Invio), \code{NoteEditor} lo toglie e
+sposta il focus sul primo blocco (\code{firstFocusTarget()}).
+
+\paragraph{Digitazione in una voce.} \code{onItemTextChange(blockId, itemId, text)}:
+\begin{enumerate}
+  \item se il testo non contiene \texttt{\textbackslash n}, aggiorna la voce;
+  \item se la voce era vuota, il nuovo testo è solo un a capo ed è l'ultima voce, esce
+        dall'elenco (\code{exitList}): toglie la voce vuota (o trasforma l'intero blocco, se
+        era l'unica voce) e inserisce dopo l'elenco un blocco di testo con il focus;
+  \item altrimenti divide il testo sugli a capo (\code{splitItem}): la prima riga resta nella
+        voce, le altre diventano voci nuove inserite subito dopo; il focus va all'ultima
+        creata. Questo gestisce sia Invio sia l'incolla di più righe.
+\end{enumerate}
+
+\paragraph{Cancella su voce vuota.} Un \code{onPreviewKeyEvent} intercetta il tasto Backspace
+quando la voce è vuota e chiama \code{onItemBackspaceEmpty}: la voce viene rimossa (e il blocco
+intero se non ne restano) e il focus passa alla voce precedente o, se era la prima,
+all'ultimo elemento focalizzabile del blocco precedente (\code{lastFocusTarget()}).
+\begin{nota}
+Le tastiere software spesso non inviano eventi di tasto per Backspace su un campo vuoto, quindi
+questo comportamento è garantito soprattutto con tastiere fisiche. Per questo ogni voce con il
+focus mostra anche un piccolo pulsante \code{×} che la elimina.
+\end{nota}
+
+\paragraph{Spunte in modifica.} \code{toggleDraftItem} inverte la casella nella bozza (diversamente
+dalla lettura, dove si salva subito).
+
+\paragraph{Gestione del focus.} Il ViewModel non può chiamare direttamente il focus di un campo
+Compose. Pubblica quindi un id in \code{focusRequest} (id di un blocco, di una voce o
+\code{"title"}); ogni campo contiene un \code{FocusOnRequest(id, ...)} che, quando la richiesta
+coincide con il proprio id, attende un frame (\code{withFrameNanos}) perché il campo sia
+disposto, chiede il focus e consuma la richiesta (\code{consumeFocus()}).
+
+\paragraph{Da elenco a testo.} \code{convertListToText(blockId)} sostituisce l'elenco con un
+blocco di testo che ha una riga per ogni voce non vuota. La conversione inversa, da righe di
+testo a elenco, è descritta nel \S\ref{sec:testo-elenco}.
+
+% -----------------------------------------------------------------------------
+\section{Immagini}
+\label{sec:immagini}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+In modifica ogni immagine ha una maniglia rotonda nell'angolo in basso a destra: trascinandola
+l'immagine si allarga o si stringe, e durante il trascinamento compare la percentuale. Sotto
+l'immagine c'è il campo per la didascalia.
+\end{panoramica}
+
+\dettagli
+\code{ImageEditor} mostra l'immagine con Coil (\code{AsyncImage}) in un \code{Box} largo
+\code{width} volte lo spazio disponibile, centrato. La maniglia usa \code{detectDragGestures}:
+\begin{itemize}
+  \item durante il trascinamento la larghezza è tenuta in uno stato locale \code{dragWidth}
+        (la nota non viene modificata a ogni movimento, che genererebbe decine di passi di
+        annulla);
+  \item poiché l'immagine è centrata, uno spostamento orizzontale di $dx$ pixel cambia la
+        larghezza di $2\,dx$: \code{nuova = (w·L + 2·dx) / L}, dove $L$ è la larghezza piena;
+  \item il valore è limitato fra \code{MinImageWidth = 0.25} e 1;
+  \item al rilascio la larghezza viene scritta nel blocco con un solo \code{updateBlock};
+        un annullamento del gesto la scarta.
+\end{itemize}
+\code{rememberUpdatedState(block)} fa sì che il gestore del gesto, creato una volta sola,
+legga sempre la versione più recente del blocco. La didascalia è a riga singola: gli a capo
+vengono sostituiti da spazi.
+
+% -----------------------------------------------------------------------------
+\section{Tabelle}
+\label{sec:tabelle}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+In modifica ogni riga e ogni colonna della tabella ha una maniglia. Toccandola si seleziona la
+riga o la colonna e si apre un menu per inserire una riga/colonna prima o dopo, spostarla o
+eliminarla. Trascinandola si sposta la riga o la colonna in un altro punto, vedendola muoversi
+sotto il dito. Sotto la tabella due pulsanti aggiungono una riga o una colonna in fondo.
+\end{panoramica}
+
+\dettagli
+\code{TableEditor} (\file{ui/note/BlockEditors.kt}) disegna:
+\begin{itemize}
+  \item una riga di maniglie di colonna in alto (ruotate di 90°) e una maniglia a sinistra di
+        ogni riga, quadrate di \code{HandleSize = 32.dp};
+  \item le celle, larghe 140\,dp e alte quanto la cella più alta della riga
+        (\code{IntrinsicSize.Min}), ognuna con un \code{PlainTextField}; la riga di
+        intestazione è in grassetto su sfondo \code{surfaceVariant};
+  \item il tutto in un contenitore scorrevole in orizzontale.
+\end{itemize}
+
+\paragraph{Selezione.} Lo stato \code{selection: TableSelection(isRow, index)} evidenzia la
+riga o colonna (\code{primaryContainer}) e apre il menu della maniglia: inserisci prima/dopo,
+sposta prima/dopo (disabilitati agli estremi), elimina (disabilitato se è l'unica riga o
+colonna).
+
+\paragraph{Trascinamento.} Lo stato \code{drag: TableDrag(isRow, index, offset)} accumula lo
+spostamento del dito. Durante il gesto la riga (o la colonna) viene solo \emph{traslata}
+graficamente (\code{graphicsLayer { translationY = offset }}), portata sopra le altre
+(\code{zIndex(1f)}) e, per le righe, ombreggiata. Al rilascio la posizione di arrivo è calcolata
+da \code{dropIndex(start, offset, sizes)}:
+
+\begin{lstlisting}[language=Kotlin]
+private fun dropIndex(start: Int, offset: Float, sizes: List<Float>): Int {
+    var index = start
+    var remaining = offset
+    if (offset > 0) {
+        while (index < sizes.lastIndex && remaining > sizes[index + 1] / 2) { remaining -= sizes[index + 1]; index++ }
+    } else {
+        while (index > 0 && -remaining > sizes[index - 1] / 2) { remaining += sizes[index - 1]; index-- }
+    }
+    return index
+}
+\end{lstlisting}
+L'elemento supera un vicino quando lo ha oltrepassato per più di metà della sua dimensione.
+Le altezze delle righe sono misurate a ogni disposizione (\code{onSizeChanged}) perché
+dipendono dal testo; le colonne hanno tutte la stessa larghezza. Solo il rilascio modifica il
+blocco, con \code{moveRow} o \code{moveColumn}: un solo passo di annulla per trascinamento.
+
+% -----------------------------------------------------------------------------
+\section{Allegati}
+\label{sec:allegati-ui}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Un allegato appare come una scheda con nome e dimensione. Toccandola, il file si apre con l'app
+del telefono adatta a quel tipo (un lettore PDF, un foglio di calcolo\ldots). Se nessuna app è
+in grado di aprirlo, compare un avviso.
+\end{panoramica}
+
+\dettagli
+\code{openWithExternalApp} (\file{util/Format.kt}) crea un \code{Intent.ACTION_VIEW} con l'URI
+\code{content://} del \code{FileProvider} (\S\ref{sec:allegati}) e il tipo MIME salvato nel
+blocco, e aggiunge \code{FLAG_GRANT_READ_URI_PERMISSION}: l'app esterna riceve il permesso
+di leggere solo quel file, solo per quella richiesta. Se non esiste un'app adatta
+(\code{ActivityNotFoundException}) viene mostrato un \code{Toast}. Lo stesso file contiene
+\code{shareFile} (condivisione con \code{ACTION_SEND}), attualmente non usata
+dall'interfaccia.

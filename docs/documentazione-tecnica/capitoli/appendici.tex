@@ -1,0 +1,214 @@
+% =============================================================================
+\chapter{Mappa dei file sorgente}
+\label{app:file}
+% =============================================================================
+
+\begin{panoramica}
+Questa appendice elenca ogni file Kotlin dell'app con la sua responsabilità e la sua
+dimensione, per orientarsi rapidamente nel codice.
+\end{panoramica}
+
+\dettagli
+Percorsi relativi a \file{app/src/main/java/com/notenest/app/}; righe al commit \code{70336d7}.
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{6.3cm} r >{\raggedright\arraybackslash}p{6.4cm}}
+\toprule
+\textbf{File} & \textbf{Righe} & \textbf{Responsabilità} \\
+\midrule
+\endhead
+\file{NoteNestApp.kt} & 46 & \code{Application}, \code{AppContainer}, manutenzione
+  all'avvio. \\
+\file{MainActivity.kt} & 39 & Activity unica, apertura di note dalle notifiche. \\
+\midrule
+\file{data/AppDatabase.kt} & 67 & Database Room, migrazioni 1→2 e 2→3. \\
+\file{data/Entities.kt} & 184 & Entità e classi di relazione. \\
+\file{data/Daos.kt} & 160 & Query SQL. \\
+\file{data/NoteRepository.kt} & 285 & Logica dei dati, promemoria, calendario,
+  manutenzione. \\
+\file{data/AttachmentStorage.kt} & 60 & Copia ed eliminazione dei file allegati. \\
+\file{data/SettingsStore.kt} & 83 & Preferenze, tema, lingua. \\
+\midrule
+\file{model/Blocks.kt} & 170 & Tipi di blocco, codifica JSON, operazioni sulle tabelle. \\
+\file{model/Recurrence.kt} & 123 & Regole di ripetizione, calcolo delle occorrenze,
+  RRULE. \\
+\file{model/UndoHistory.kt} & 51 & Pila annulla/ripeti generica. \\
+\midrule
+\file{reminder/ReminderScheduler.kt} & 50 & Sveglie con \code{AlarmManager}. \\
+\file{reminder/Receivers.kt} & 51 & \code{ReminderReceiver}, \code{BootReceiver}. \\
+\file{reminder/NotificationHelper.kt} & 66 & Canale e notifiche. \\
+\file{calendar/CalendarSync.kt} & 163 & Calendari ed eventi tramite \code{CalendarContract}. \\
+\file{util/Format.kt} & 45 & Date localizzate, apertura e condivisione file. \\
+\midrule
+\file{ui/AppNavHost.kt} & 70 & Grafo di navigazione. \\
+\file{ui/AppViewModels.kt} & 24 & Fabbrica dei ViewModel. \\
+\file{ui/theme/Theme.kt} & 41 & Tema Material~3. \\
+\file{ui/browser/BrowserScreen.kt} & 269 & Schermata principale e suoi dialog. \\
+\file{ui/browser/BrowserViewModel.kt} & 170 & Stato di albero, griglia e percorso. \\
+\file{ui/browser/BrowserViews.kt} & 311 & Vista ad albero, a icone, percorso, stato vuoto. \\
+\file{ui/browser/ItemOptionsSheet.kt} & 124 & Menu a pressione prolungata. \\
+\file{ui/note/NoteScreen.kt} & 430 & Schermata della nota, lettura, barra di inserimento. \\
+\file{ui/note/NoteViewModel.kt} & 614 & Bozza, salvataggio, annulla/ripeti, operazioni sui
+  blocchi. \\
+\file{ui/note/BlockEditors.kt} & 608 & Editor dei blocchi, immagini, tabelle. \\
+\file{ui/note/BlockViews.kt} & 223 & Visualizzazione dei blocchi, allegati, visualizzatore
+  immagini. \\
+\file{ui/note/RichText.kt} & 367 & Editor e barra di formattazione, link. \\
+\file{ui/note/VersionHistory.kt} & 162 & Cronologia delle versioni. \\
+\file{ui/tags/TagsScreen.kt} & 146 & Gestione dei tag. \\
+\file{ui/settings/SettingsScreen.kt} & 135 & Impostazioni. \\
+\file{ui/components/Reminders.kt} & 581 & Elenco ed editor dei promemoria, permessi. \\
+\file{ui/components/CalendarPicker.kt} & 185 & Permesso e scelta del calendario. \\
+\file{ui/components/Dialogs.kt} & 212 & Dialog di testo, conferma, tag. \\
+\file{ui/components/MoveDialog.kt} & 120 & Scelta della destinazione. \\
+\file{ui/components/Tags.kt} & 117 & Etichette e tavolozza. \\
+\file{ui/components/PlainTextField.kt} & 62 & Campo senza bordo, gestione del focus. \\
+\file{ui/components/FullScreenPanel.kt} & 30 & Pannello a schermo intero. \\
+\midrule
+\textbf{Totale} & \textbf{6\,644} & \\
+\bottomrule
+\end{longtable}
+
+Altri file rilevanti: \file{app/src/main/AndroidManifest.xml}, \file{res/values*/strings.xml}
+(testi), \file{res/xml/} (\code{file_paths}, \code{locales_config}), \file{res/drawable/}
+e \file{res/mipmap-anydpi/} (icone), \file{app/schemas/} (schemi del database), i quattro file
+di test (542 righe).
+
+% =============================================================================
+\chapter{Storia delle versioni}
+\label{app:storia}
+% =============================================================================
+
+\begin{panoramica}
+L'app è cresciuta in cinque rilasci, tutti del dicembre 2026. Ogni rilascio ha aumentato il
+numero di versione; quelli che hanno cambiato il database includono una migrazione.
+\end{panoramica}
+
+\dettagli
+\begin{longtable}{l >{\raggedright\arraybackslash}p{12.2cm}}
+\toprule
+\textbf{Versione} & \textbf{Novità} \\
+\midrule
+\endhead
+0.2.0 & Prima versione pubblicata nel repository: cartelle e sottocartelle (albero e icone),
+  note a blocchi con testo formattato e link, elenchi, liste di cose da fare, immagini
+  ridimensionabili, tabelle, allegati; tag colorati; promemoria multipli e ripetuti (database
+  versione 2, migrazione dalla 1); tema chiaro/scuro; inglese e italiano; chiave di debug
+  condivisa; primi test. \\
+0.3.0 & Annulla/ripeti; cronologia delle versioni (ultime 30) con anteprima e ripristino;
+  promemoria anche nel calendario del telefono con RRULE; i file tolti da una nota sono
+  eliminati solo quando nessuna versione li usa; database versione 3. \\
+0.3.1 & Nuova icona: una nota in un nido, su sfondo azzurro, con livello monocromatico per le
+  icone a tema. \\
+0.3.2 & Editor dei promemoria e cronologia non più coperti dalla barra di navigazione;
+  cambiando calendario gli eventi vengono davvero spostati (eliminati e ricreati). \\
+0.3.3 & Editor e cronologia disegnati nella finestra dell'app (\code{FullScreenPanel});
+  eventi marcati come di NoteNest, mai duplicati, pulizia dei residui all'avvio e alla scelta
+  del calendario; modifiche al calendario serializzate. \\
+\bottomrule
+\end{longtable}
+
+% =============================================================================
+\chapter{Guida rapida per chi modifica il codice}
+\label{app:guida}
+% =============================================================================
+
+\begin{panoramica}
+Alcune modifiche ricorrenti toccano più file. Qui sono elencati i passi per le più comuni, in
+modo da non dimenticare nessun punto.
+\end{panoramica}
+
+\dettagli
+\subsection*{Aggiungere un tipo di blocco}
+\begin{enumerate}
+  \item In \file{model/Blocks.kt}: nuova \code{data class} \code{@Serializable} con
+        \code{@SerialName} univoco che implementa \code{Block}; aggiornare \code{isBlank()},
+        \code{filePaths()} (se usa file) ed eventualmente \code{previewText()}.
+  \item Il compilatore segnalerà i \code{when} non più esaustivi: \code{BlockView}
+        (lettura), \code{BlockEditor} (modifica e menu).
+  \item In \file{ui/note/NoteViewModel.kt}: nuovo valore di \code{NewBlockType} e caso in
+        \code{addBlock}; valutare \code{withoutBlankBlocks}, \code{focusTarget} e
+        \code{lastFocusTarget}.
+  \item In \file{ui/note/NoteScreen.kt}: voce in \code{ToolbarEntries}.
+  \item Testi in entrambi i file \code{strings.xml}.
+  \item Ricordare che le versioni precedenti dell'app non sapranno leggere le note che usano il
+        nuovo blocco (\S\ref{sec:json}).
+\end{enumerate}
+
+\subsection*{Aggiungere una colonna o una tabella al database}
+\begin{enumerate}
+  \item Modificare o aggiungere l'entità in \file{data/Entities.kt} (e registrarla in
+        \code{@Database(entities = ...)}), con \code{@ColumnInfo(defaultValue = ...)} per le
+        colonne \code{NOT NULL} aggiunte a tabelle esistenti.
+  \item Aumentare \code{version} e scrivere la \code{Migration} in \file{data/AppDatabase.kt};
+        aggiungerla a \code{addMigrations}.
+  \item Compilare: KSP genera il nuovo file in \file{app/schemas/}; aggiungerlo al repository.
+  \item Aggiungere in \code{DatabaseTest} un test di migrazione dalla versione precedente.
+\end{enumerate}
+
+\subsection*{Aggiungere una preferenza}
+\begin{enumerate}
+  \item In \file{data/SettingsStore.kt}: chiave, \code{MutableStateFlow} letto dalle
+        \code{SharedPreferences}, \code{StateFlow} pubblico e setter.
+  \item Una voce in \file{ui/settings/SettingsScreen.kt} e i testi nelle due lingue.
+  \item Se il repository ne ha bisogno, passarla come funzione (come \code{calendarId}) per
+        mantenerlo testabile.
+\end{enumerate}
+
+\subsection*{Aggiungere un testo dell'interfaccia}
+Aggiungere la risorsa in \file{res/values/strings.xml} \emph{e} in
+\file{res/values-it/strings.xml} (per i numeri usare \code{<plurals>}); usarla con
+\code{stringResource} o \code{pluralStringResource}. Non scrivere testi direttamente nel
+codice.
+
+\subsection*{Prima di consegnare}
+\begin{enumerate}
+  \item \code{./gradlew testDebugUnitTest} deve passare.
+  \item Aggiornare \code{versionCode} (+1) e \code{versionName} in \file{app/build.gradle.kts}.
+  \item Provare su un dispositivo i flussi toccati, in entrambi i temi e in entrambe le lingue.
+\end{enumerate}
+
+% =============================================================================
+\chapter{Glossario}
+\label{app:glossario}
+% =============================================================================
+
+\begin{panoramica}
+I termini tecnici usati più spesso nel documento, con una spiegazione breve.
+\end{panoramica}
+
+\dettagli
+\begin{description}[style=nextline, leftmargin=1.2cm, font=\sffamily\bfseries\color{nnblueDark}]
+  \item[Activity] Una «finestra» di un'app Android. NoteNest ne ha una sola.
+  \item[AlarmManager] Servizio di Android che attiva un'app a un orario stabilito, anche se è
+        chiusa.
+  \item[BroadcastReceiver] Componente che riceve messaggi dal sistema (sveglia scattata,
+        telefono acceso).
+  \item[Composable / Jetpack Compose] Il sistema con cui l'interfaccia è descritta da funzioni
+        Kotlin che si ridisegnano quando lo stato cambia.
+  \item[ContentProvider / ContentResolver] Meccanismo con cui un'app espone o legge dati di
+        altre app (qui: calendario, file scelti dall'utente).
+  \item[Coroutine] Lavoro asincrono in Kotlin, che non blocca l'interfaccia.
+  \item[DAO] \emph{Data Access Object}: interfaccia con le query del database.
+  \item[Doze] Modalità di risparmio energetico di Android che ritarda le sveglie non esatte.
+  \item[Edge-to-edge] Disegno dell'app anche sotto le barre di sistema.
+  \item[Entità] Classe che corrisponde a una tabella del database.
+  \item[Epoch] Istante zero dei tempi in millisecondi: 1\textsuperscript{o} gennaio 1970 UTC.
+        «Epoch day» è il numero di giorni da quella data.
+  \item[FileProvider] ContentProvider di AndroidX che condivide file privati con altre app,
+        un file alla volta.
+  \item[Flow / StateFlow] Flussi di valori osservabili di Kotlin; uno \code{StateFlow} ha
+        sempre un valore corrente.
+  \item[Insets] Spazi occupati da barre di sistema e tastiera, da lasciare liberi.
+  \item[Migrazione] Conversione dei dati da una versione dello schema del database alla
+        successiva.
+  \item[PendingIntent] «Delega» che permette al sistema di attivare un componente dell'app in
+        un secondo momento.
+  \item[Repository] Classe che centralizza l'accesso ai dati per le schermate.
+  \item[Room] Libreria di Android che genera il codice di accesso a SQLite.
+  \item[RRULE] Regola di ripetizione degli eventi nello standard iCalendar (RFC~5545).
+  \item[SavedStateHandle] Piccolo archivio di stato del ViewModel che sopravvive alla
+        chiusura del processo da parte del sistema.
+  \item[Sealed] Gerarchia di classi Kotlin chiusa: tutti i sottotipi sono noti al
+        compilatore.
+  \item[ViewModel] Oggetto che tiene lo stato di una schermata e sopravvive alle rotazioni.
+\end{description}

@@ -1,0 +1,166 @@
+% =============================================================================
+\chapter{Testo formattato}
+\label{cap:testo}
+% =============================================================================
+
+\begin{panoramica}
+Nei blocchi di testo si può formattare il testo come in un piccolo programma di scrittura.
+Quando si modifica un blocco di testo, sotto la barra di inserimento compare una seconda barra
+con: dimensione del testo (piccolo, normale, grande, titolo), grassetto, corsivo, sottolineato,
+barrato, colore del testo, evidenziatore, link e il pulsante che trasforma le righe selezionate
+in un elenco. Ogni pulsante agisce sulla selezione, oppure sul testo che si scriverà da quel
+punto in poi. In lettura i link si aprono con un tocco.
+\end{panoramica}
+
+% -----------------------------------------------------------------------------
+\section{Editor e salvataggio della formattazione}
+\label{sec:rich-editor}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+La parte difficile della modifica di testo formattato (cursore, selezione, stili sovrapposti)
+è affidata a una libreria esterna, \emph{Compose Rich Editor}. NoteNest salva ogni blocco di
+testo in due forme: il testo semplice, per anteprime e ricerche di «vuoto», e lo stesso testo in
+HTML, che conserva la formattazione.
+\end{panoramica}
+
+\dettagli
+\paragraph{Uno stato per blocco.} Per ogni \code{TextBlock} in modifica il \code{NoteViewModel}
+crea, su richiesta, un \code{RichTextState} della libreria e lo conserva nella mappa
+\code{richStates} (chiave: id del blocco). Lo stato si inizializza con
+\code{setHtml(block.html)}, oppure con \code{setText(block.text)} per i blocchi senza
+formattazione. Lo stato vive nel ViewModel, quindi non si perde ricomponendo la schermata.
+
+\paragraph{Dal editor ai blocchi.} Durante la digitazione la lista \code{blocks} \emph{non}
+viene aggiornata: il testo vive negli stati dell'editor. \code{syncRichText()} copia nei blocchi
+\texttt{text = state.toText().trimEnd('\textbackslash n')} e \code{html = state.toHtml()} solo quando
+serve: prima di un salvataggio, prima di registrare un passo di annulla
+(\code{currentSnapshot()}) e prima del controllo «la bozza è vuota?». Così si evita di generare
+HTML a ogni tasto.
+
+\paragraph{Segnalare le modifiche.} \code{RichTextField} osserva
+\code{snapshotFlow { state.annotatedString }} e, saltando il primo valore (\code{drop(1)}),
+chiama \code{onChange} a ogni cambiamento di testo o stile; il ViewModel risponde con
+\code{markDirty()}, che segna la bozza come modificata e avvia il raggruppamento dei passi di
+annulla (\S\ref{sec:annulla}).
+
+\paragraph{Blocco attivo.} \code{activeTextBlockId} è l'ultimo blocco di \emph{testo} che ha
+ricevuto il focus. La barra di formattazione è collegata a \code{activeRichState()} e scompare
+quando il focus passa a un blocco di altro tipo o al titolo.
+
+\paragraph{Lettura.} \code{RichTextView(html)} crea un \code{RichTextState} in sola lettura
+(ricreato solo se l'HTML cambia) e lo mostra con \code{BasicRichText} dentro una
+\code{SelectionContainer}. In entrambe le modalità il colore dei link è il colore primario del
+tema (\code{state.config.linkColor}), impostato in un \code{SideEffect} così segue il cambio di
+tema.
+
+\begin{nota}
+La libreria è alla versione \code{1.0.0-rc10}, scelta perché compatibile con Kotlin 2.0.21 e
+Compose 1.7 (commento in \file{gradle/libs.versions.toml}). Aggiornandola, verificare che
+l'HTML prodotto resti leggibile dalla versione precedente: è il formato salvato nelle note.
+\end{nota}
+
+% -----------------------------------------------------------------------------
+\section{La barra di formattazione}
+\label{sec:barra-formattazione}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+I pulsanti che sono «attivi» nel punto in cui si trova il cursore (per esempio il grassetto se
+il testo è in grassetto) appaiono evidenziati. Dimensione e colori si scelgono da piccoli menu.
+I colori sono stati scelti per restare leggibili sia con il tema chiaro sia con quello scuro.
+\end{panoramica}
+
+\dettagli
+\code{TextFormatBar} (\file{ui/note/RichText.kt}) è una riga scorrevole in orizzontale. Lo
+stato «attivo» di ogni pulsante si legge da \code{state.currentSpanStyle}, lo stile nel punto
+del cursore o della selezione.
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{3.2cm} >{\raggedright\arraybackslash}p{10.6cm}}
+\toprule
+\textbf{Strumento} & \textbf{Implementazione} \\
+\midrule
+\endhead
+Dimensione & Menu con Piccolo (14\,sp), Normale (nessuno stile: la dimensione del corpo
+  testo), Grande (20\,sp), Titolo (26\,sp). Prima rimuove la dimensione attuale
+  (\code{removeSpanStyle}), poi aggiunge quella scelta: le dimensioni non si sommano. \\
+Grassetto, corsivo, sottolineato, barrato & \code{toggleSpanStyle} con
+  \code{FontWeight.Bold}, \code{FontStyle.Italic}, \code{TextDecoration.Underline},
+  \code{TextDecoration.LineThrough}. \\
+Colore del testo & Sei colori di tono medio (rosso, arancio, verde, blu, viola, grigio),
+  leggibili su entrambi i temi, più «Colore predefinito». Anche qui il colore precedente viene
+  rimosso prima di applicare il nuovo. \\
+Evidenziatore & Sei colori di sfondo semitrasparenti (alfa 50\%, valori \code{0x80......}),
+  così il testo resta leggibile su sfondo chiaro e scuro, più «Nessuna evidenziazione». \\
+Link & Apre il \code{LinkDialog} (\S\ref{sec:link}). Il pulsante è attivo se il cursore è
+  su un link (\code{state.isLink}). \\
+Trasforma in elenco & Menu con elenco puntato, numerato, lista di cose da fare
+  (\S\ref{sec:testo-elenco}). \\
+\bottomrule
+\end{longtable}
+
+I campioni di colore (\code{Swatch}) sono cerchi di 40\,dp con un'etichetta di accessibilità
+(«Colore 1», «Colore 2», \ldots) per i lettori di schermo; quello selezionato ha un bordo più
+spesso e un segno di spunta.
+
+% -----------------------------------------------------------------------------
+\section{I link}
+\label{sec:link}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Per aggiungere un link si seleziona il testo e si tocca il pulsante link, poi si scrive
+l'indirizzo. Senza selezione, il dialog chiede anche il testo da mostrare. Se il cursore è già
+su un link, lo stesso dialog permette di cambiare l'indirizzo o di rimuovere il link.
+\end{panoramica}
+
+\dettagli
+\code{LinkDialog} distingue tre casi:
+\begin{enumerate}
+  \item \textbf{modifica} (\code{state.isLink}): l'indirizzo è precompilato con
+        \code{selectedLinkUrl}; «Salva» chiama \code{updateLink}, un pulsante rosso «Rimuovi»
+        chiama \code{removeLink};
+  \item \textbf{selezione presente}: \code{addLinkToSelection(url)} trasforma il testo
+        selezionato in link;
+  \item \textbf{nessuna selezione}: compare anche il campo «Testo da mostrare» e
+        \code{addLink(testo, url)} inserisce un nuovo testo collegato.
+\end{enumerate}
+L'indirizzo è normalizzato: se non contiene \code{://} e non inizia con \code{mailto:} o
+\code{tel:}, viene preceduto da \code{https://} (così «example.com» diventa un link valido).
+Il pulsante «Salva» è attivo solo se l'indirizzo non è vuoto né solo \code{https://} e, nel
+terzo caso, se il testo non è vuoto.
+
+% -----------------------------------------------------------------------------
+\section{Da righe di testo a elenco}
+\label{sec:testo-elenco}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Si possono scrivere alcune righe come testo normale e poi trasformarle in un elenco: basta
+selezionarle (o mettere il cursore su una riga) e scegliere il tipo di elenco dalla barra di
+formattazione. Il testo prima e dopo le righe scelte resta un paragrafo, con la sua
+formattazione.
+\end{panoramica}
+
+\dettagli
+\code{convertSelectionToList(kind)} nel \code{NoteViewModel}:
+\begin{enumerate}
+  \item legge il testo semplice del blocco attivo e la selezione dell'editor. Gli indici della
+        selezione si riferiscono al testo dell'editor; il codice verifica che la lunghezza
+        coincida con quella di \code{toText()} (l'editor separa i paragrafi con un carattere,
+        come \code{toText()} con \texttt{\textbackslash n}). Se non coincidesse, per prudenza
+        considera l'intero testo;
+  \item se la selezione termina subito dopo un a capo, lo esclude (altrimenti verrebbe presa
+        anche la riga successiva);
+  \item estende la selezione a righe intere: da dopo l'a capo che precede l'inizio
+        (\code{lineStart}) fino all'a capo che segue la fine (\code{lineEnd});
+  \item divide in righe, toglie gli spazi e scarta le righe vuote (se non resta nulla crea una
+        voce vuota);
+  \item costruisce l'elenco del tipo richiesto con una voce per riga;
+  \item costruisce fino a tre blocchi che sostituiscono quello originale: il testo prima
+        (una copia dello stato dell'editor da cui si toglie tutto da \code{lineStart - 1} in
+        poi), l'elenco, il testo dopo (una copia da cui si toglie tutto fino a
+        \code{lineEnd + 1}). Lavorando su copie dello stato, i due paragrafi conservano la
+        formattazione; i loro stati vengono registrati in \code{richStates};
+  \item porta il focus sulla prima voce dell'elenco e registra un passo di annulla.
+\end{enumerate}

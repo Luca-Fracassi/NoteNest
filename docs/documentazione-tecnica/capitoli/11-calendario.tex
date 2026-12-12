@@ -1,0 +1,222 @@
+% =============================================================================
+\chapter{Integrazione con il calendario}
+\label{cap:calendario}
+% =============================================================================
+
+\begin{panoramica}
+Ogni promemoria può comparire anche come evento nel calendario del telefono. NoteNest non si
+collega a Google o ad altri servizi: scrive l'evento in uno dei calendari che Android conosce
+(per esempio quello dell'account Google), e poi è Android a sincronizzarlo con Google Calendar.
+L'evento ha la stessa ripetizione del promemoria, viene aggiornato quando si modifica il
+promemoria ed eliminato quando lo si elimina. L'app tocca solo gli eventi che ha creato lei e
+chiede il permesso del calendario solo quando si attiva l'opzione per la prima volta.
+\end{panoramica}
+
+% -----------------------------------------------------------------------------
+\section{Permesso e scelta del calendario}
+\label{sec:scelta-calendario}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+La prima volta che si attiva «Aggiungi al calendario» l'app chiede il permesso di accedere al
+calendario e poi quale calendario usare. La scelta vale per tutti i promemoria e si può
+cambiare dall'editor o dalle impostazioni: in quel caso gli eventi già creati vengono spostati
+nel nuovo calendario.
+\end{panoramica}
+
+\dettagli
+\paragraph{Elenco dei calendari.} \code{CalendarSync.calendars()}
+(\file{calendar/CalendarSync.kt}) interroga \code{CalendarContract.Calendars} e restituisce i
+calendari \emph{visibili} su cui l'app può scrivere (livello di accesso almeno
+\code{CAL_ACCESS_CONTRIBUTOR}), con nome, account e colore. L'ordine mette prima il
+calendario principale (\code{IS_PRIMARY}), poi ordina per account e per nome. Senza permesso
+restituisce una lista vuota.
+
+\paragraph{Il flusso \code{CalendarAccess}.} \code{rememberCalendarAccess()}
+(\file{ui/components/CalendarPicker.kt}) incapsula permesso e scelta, ed è usato sia
+dall'editor dei promemoria sia dalle impostazioni. Espone:
+\begin{itemize}
+  \item \code{selected}: il calendario scelto (se esiste ancora fra quelli disponibili);
+  \item \code{request(onReady)}: usato dall'interruttore. Se manca il permesso lo chiede
+        (\code{READ_CALENDAR} e \code{WRITE_CALENDAR} insieme); poi carica i calendari; se il
+        calendario salvato è fra questi chiama \code{onReady} (l'interruttore si accende),
+        altrimenti apre il dialog di scelta e chiama \code{onReady} dopo la scelta. Se il
+        permesso è negato l'interruttore resta spento e compare un messaggio;
+  \item \code{choose()}: apre direttamente il dialog di scelta («Cambia calendario», voce delle
+        impostazioni), chiedendo prima il permesso se serve.
+\end{itemize}
+\code{CalendarPickerDialog} mostra i calendari con pallino colorato, nome e account; «Nessun
+calendario del telefono accetta nuovi eventi.» se la lista è vuota.
+
+\paragraph{Dopo la scelta.} L'id del calendario è salvato in \code{SettingsStore.calendarId};
+poi, in \code{appScope}, vengono chiamati \code{moveCalendarEvents(recreateMissing = true)} e
+\code{cleanUpCalendarEvents()} (\S\ref{sec:cambio-calendario}); se qualche evento è stato
+spostato compare il messaggio «N eventi spostati in \emph{calendario}».
+
+% -----------------------------------------------------------------------------
+\section{Dal promemoria all'evento}
+\label{sec:evento}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+L'evento ha come titolo il testo del promemoria (o il titolo della nota), dura mezz'ora e non
+ha un proprio avviso, perché a ricordare ci pensa già la notifica di NoteNest. La ripetizione
+viene tradotta nel formato standard dei calendari, così Google Calendar mostra la stessa serie
+di date che calcola l'app.
+\end{panoramica}
+
+\dettagli
+\paragraph{Campi dell'evento.} La funzione \code{CalendarSync.upsert(reminder, calendarId,
+title, description)} scrive nella tabella \code{CalendarContract.Events}:
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{4.0cm} >{\raggedright\arraybackslash}p{9.8cm}}
+\toprule
+\textbf{Colonna} & \textbf{Valore} \\
+\midrule
+\endhead
+\code{TITLE} & \code{message} del promemoria; se vuoto il titolo della nota; se vuoto
+  anche quello, «NoteNest». \\
+\code{DESCRIPTION} & «NoteNest – \emph{titolo della nota}» (o solo «NoteNest»). \\
+\code{DTSTART} & \code{startAt}, la prima occorrenza. \\
+\code{EVENT_TIMEZONE} & Il fuso del dispositivo (per esempio \code{Europe/Rome}): il
+  calendario mantiene l'ora locale anche con l'ora legale, come l'app. \\
+\code{HAS_ALARM} & 0: nessun avviso del calendario, per non avere due notifiche. \\
+\code{CUSTOM_APP_PACKAGE} & \code{com.notenest.app}: marca l'evento come creato da
+  NoteNest. \\
+\code{CUSTOM_APP_URI} & \code{notenest://reminder/<id del promemoria>}. \\
+\code{DTEND} & Solo per eventi singoli: inizio + 30 minuti. \\
+\code{RRULE}, \code{DURATION} & Solo per eventi ripetuti: la regola (vedi sotto) e
+  \code{PT30M}; Android richiede una durata invece della fine per gli eventi ricorrenti. \\
+\bottomrule
+\end{longtable}
+
+\paragraph{La regola di ripetizione (RRULE).} \code{Recurrence.toRRule(start, zone)}
+(\file{model/Recurrence.kt}) produce una regola iCalendar (RFC~5545):
+\begin{itemize}
+  \item \code{DAILY} $\to$ \code{FREQ=DAILY};
+  \item \code{WEEKLY} $\to$ \code{FREQ=WEEKLY;WKST=MO;BYDAY=...} con i giorni della maschera
+        (le prime due lettere inglesi: \code{MO}, \code{TU}, \ldots); \code{WKST=MO} fa partire
+        la settimana di lunedì come nell'app, il che conta con intervalli maggiori di 1;
+  \item \code{MONTHLY} $\to$ \code{FREQ=MONTHLY;BYMONTHDAY=d}. Per i giorni dal 29 al 31 serve
+        un artificio, perché nello standard un mese senza quel giorno viene saltato:
+        \code{BYMONTHDAY=28,29,...,d;BYSETPOS=-1}, cioè «l'ultimo fra i giorni 28..d esistenti
+        nel mese»: il 31 nei mesi lunghi, il 30 ad aprile, il 28 o 29 a febbraio, esattamente
+        come l'app;
+  \item \code{YEARLY} $\to$ \code{FREQ=YEARLY}; per il 29 febbraio
+        \code{BYMONTH=2;BYMONTHDAY=28,29;BYSETPOS=-1} con la stessa logica;
+  \item intervallo maggiore di 1 $\to$ \code{INTERVAL=n};
+  \item fine: \code{COUNT=n}, oppure \code{UNTIL} = le 23:59:59 dell'ultimo giorno nel fuso del
+        dispositivo, convertite in UTC (formato \code{yyyyMMdd'T'HHmmss'Z'});
+  \item nessuna ripetizione $\to$ nessuna regola.
+\end{itemize}
+
+\begin{center}
+\begin{tabular}{>{\raggedright\arraybackslash}p{5.6cm} l}
+\toprule
+\textbf{Promemoria} & \textbf{RRULE} \\
+\midrule
+Ogni lunedì & \code{FREQ=WEEKLY;WKST=MO;BYDAY=MO} \\
+Lun.\ e gio., ogni 2 settimane & \code{FREQ=WEEKLY;WKST=MO;BYDAY=MO,TH;INTERVAL=2} \\
+Il 5 di ogni mese, 3 volte & \code{FREQ=MONTHLY;BYMONTHDAY=5;COUNT=3} \\
+Il 31 di ogni mese & \code{FREQ=MONTHLY;BYMONTHDAY=28,29,30,31;BYSETPOS=-1} \\
+Ogni 2 giorni fino al 20/12/2026 (Roma) & \code{FREQ=DAILY;INTERVAL=2;UNTIL=20261220T225959Z} \\
+\bottomrule
+\end{tabular}
+\end{center}
+Gli esempi sono quelli verificati da \code{UndoAndCalendarRuleTest.rrules}.
+
+% -----------------------------------------------------------------------------
+\section{Creare, aggiornare, eliminare: mai doppioni}
+\label{sec:upsert}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+La regola d'oro dell'integrazione è che per ogni promemoria ci sia \emph{al massimo un}
+evento. Quando l'app non può aggiornare un evento esistente (per esempio perché sta in un
+altro calendario), prima lo elimina e poi lo ricrea. All'avvio e quando si cambia calendario
+l'app cerca anche eventi suoi rimasti orfani e li toglie, lasciando intatti tutti gli altri
+eventi dell'utente.
+\end{panoramica}
+
+\dettagli
+\paragraph{Sincronizzazione di un promemoria.} Dopo ogni \code{saveReminder}, il repository
+chiama \code{syncCalendar(reminder)}, che prende il \code{calendarLock} (un \code{Mutex}: una
+sola operazione sul calendario alla volta) e lavora su \code{Dispatchers.IO}:
+\begin{enumerate}
+  \item se \code{inCalendar} è falso e c'è un evento, lo elimina e azzera
+        \code{calendarEventId};
+  \item se \code{inCalendar} è vero ma non c'è un calendario scelto (\code{-1}), non fa nulla;
+  \item altrimenti calcola titolo e descrizione e chiama \code{upsert}; se l'id dell'evento è
+        cambiato lo salva nel promemoria.
+\end{enumerate}
+
+\paragraph{\code{upsert} in dettaglio.} Se manca il permesso restituisce \code{null} (il
+promemoria resta salvato, senza evento: verificato da
+\code{calendarReminderWithoutPermissionIsStillSaved}). Altrimenti:
+\begin{enumerate}
+  \item se il promemoria ha già un evento \emph{e} quell'evento risulta nel calendario scelto,
+        lo aggiorna (senza toccare \code{CALENDAR_ID}); se l'aggiornamento riesce, fine;
+  \item in tutti gli altri casi (evento in un altro calendario, eliminato dall'utente, non
+        leggibile) \emph{elimina} il vecchio id --- operazione innocua se non esiste più ---
+        e \emph{inserisce} un evento nuovo, restituendone l'id.
+\end{enumerate}
+Android non permette a un'app di spostare un evento in un altro calendario cambiando
+\code{CALENDAR_ID}: per questo lo spostamento è sempre «elimina e ricrea». Tutte le chiamate al
+\code{ContentResolver} sono protette da \code{runCatching}: un calendario rimosso o un provider
+che non risponde non fa mai cadere l'app.
+
+\paragraph{Eliminazione.} \code{deleteReminder} elimina l'evento; eliminando una nota o una
+cartella, \code{cancelReminders} elimina gli eventi di tutti i promemoria coinvolti.
+
+% -----------------------------------------------------------------------------
+\section{Cambio di calendario e pulizia}
+\label{sec:cambio-calendario}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Quando si sceglie un altro calendario, gli eventi già creati vi vengono trasferiti. A ogni
+avvio, inoltre, l'app controlla che gli eventi siano nel calendario giusto e che non ne siano
+rimasti di inutili. Se l'utente ha cancellato a mano un evento dall'app calendario, all'avvio
+NoteNest non lo ricrea: rispetta quella scelta.
+\end{panoramica}
+
+\dettagli
+\paragraph{\code{moveCalendarEvents(recreateMissing)}.} Per ogni promemoria con
+\code{inCalendar = 1} legge il calendario attuale del suo evento (\code{calendarOf}) e decide:
+\begin{itemize}
+  \item già nel calendario scelto $\to$ niente;
+  \item in un altro calendario $\to$ \code{syncCalendarNow} (elimina e ricrea);
+  \item evento non trovato o non leggibile $\to$ lo ricrea solo se \code{recreateMissing}.
+\end{itemize}
+\code{recreateMissing} è vero quando l'utente sceglie un calendario (vuole tutti i promemoria
+lì) e falso all'avvio dell'app: un evento che l'utente ha cancellato a mano dall'app calendario
+non deve ricomparire da solo a ogni avvio. Restituisce il numero di eventi spostati o creati.
+
+\paragraph{\code{cleanUpCalendarEvents()}.} Raccoglie gli id degli eventi usati dai promemoria
+e cerca in \emph{tutti} i calendari gli eventi di NoteNest (\code{appEvents()}), riconosciuti
+in due modi:
+\begin{itemize}
+  \item \code{CUSTOM_APP_PACKAGE} uguale al pacchetto dell'app (eventi dalla versione 0.3.3);
+  \item descrizione esattamente «NoteNest» o che inizia con «NoteNest – » (eventi delle versioni
+        precedenti, che non avevano la marcatura).
+\end{itemize}
+Elimina quelli che nessun promemoria usa: residui di un cambio di calendario, di promemoria
+eliminati mentre il permesso era revocato, di versioni precedenti. Gli eventi creati
+dall'utente non corrispondono a questi criteri e non vengono mai toccati (verificato da
+\code{calendarChangesNeverLeaveDuplicates}).
+
+\begin{nota}
+Il riconoscimento per descrizione è un compromesso per ripulire i residui delle versioni 0.3.0
+--0.3.2. Un evento creato a mano dall'utente con descrizione esattamente «NoteNest» sarebbe
+considerato dell'app; è un caso molto improbabile, ma da tenere presente se si cambia il testo
+della descrizione.
+\end{nota}
+
+\paragraph{Quando avvengono.}
+\begin{itemize}
+  \item all'avvio dell'app: \code{moveCalendarEvents(false)} e poi
+        \code{cleanUpCalendarEvents()};
+  \item alla scelta di un calendario: \code{moveCalendarEvents(true)} e poi
+        \code{cleanUpCalendarEvents()};
+  \item al salvataggio di un promemoria: la sua sola sincronizzazione.
+\end{itemize}

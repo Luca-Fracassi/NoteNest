@@ -1,0 +1,142 @@
+% =============================================================================
+\chapter{Integrazione con Android e robustezza}
+\label{cap:piattaforma}
+% =============================================================================
+
+\begin{panoramica}
+Un'app Android dichiara al sistema, in un file chiamato \emph{manifest}, di quali permessi ha
+bisogno e quali componenti espone (la schermata principale, i ricevitori di eventi di sistema,
+il canale per condividere file). Questo capitolo li elenca e spiega perché servono. Raccoglie
+poi gli accorgimenti con cui l'app protegge i dati dell'utente da situazioni impreviste:
+chiusure improvvise, doppi tocchi, dati incoerenti.
+\end{panoramica}
+
+% -----------------------------------------------------------------------------
+\section{Permessi}
+\label{sec:permessi}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+NoteNest chiede pochi permessi, e ognuno solo quando serve davvero: le notifiche quando si crea
+il primo promemoria, il calendario quando si attiva l'opzione relativa. Non accede a Internet,
+ai contatti, alla posizione o all'intera memoria del telefono: immagini e file vengono scelti
+dall'utente con i selettori di sistema.
+\end{panoramica}
+
+\dettagli
+Dichiarati in \file{app/src/main/AndroidManifest.xml}:
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{4.4cm} >{\raggedright\arraybackslash}p{9.4cm}}
+\toprule
+\textbf{Permesso} & \textbf{Perché e quando} \\
+\midrule
+\endhead
+\code{POST_NOTIFICATIONS} & Mostrare le notifiche dei promemoria. Su Android 13+ è chiesto al
+  primo salvataggio di un promemoria. \\
+\code{SCHEDULE_EXACT_ALARM} & Sveglie puntuali al minuto. Su Android 12+ è un permesso
+  speciale concesso dall'utente nelle impostazioni di sistema; senza, i promemoria possono
+  arrivare con qualche minuto di ritardo (\S\ref{sec:ciclo-promemoria}). \\
+\code{RECEIVE_BOOT_COMPLETED} & Riprogrammare le sveglie dopo l'accensione del telefono. \\
+\code{READ_CALENDAR}, \code{WRITE_CALENDAR} & Solo per l'opzione «Aggiungi al calendario»;
+  chiesti la prima volta che la si attiva. \\
+\bottomrule
+\end{longtable}
+
+L'app non dichiara il permesso \code{INTERNET}: non può comunicare in rete.
+
+% -----------------------------------------------------------------------------
+\section{Componenti dichiarati}
+\label{sec:componenti-android}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Oltre all'unica schermata (Activity), l'app registra due «ricevitori» che Android attiva quando
+scatta una sveglia o quando il telefono si riaccende, e un «fornitore di file» che permette ad
+altre app di aprire un allegato senza dare loro accesso al resto dei dati.
+\end{panoramica}
+
+\dettagli
+\begin{longtable}{>{\raggedright\arraybackslash}p{4.4cm} >{\raggedright\arraybackslash}p{9.4cm}}
+\toprule
+\textbf{Componente} & \textbf{Configurazione} \\
+\midrule
+\endhead
+\code{NoteNestApp} & Classe \code{Application}; \code{allowBackup = true} (i dati possono
+  rientrare nel backup di Android); \code{localeConfig}; tema
+  \code{Theme.NoteNest}. \\
+\code{MainActivity} & Unica Activity, \code{exported} (è il punto di avvio),
+  \code{launchMode = singleTop} (una notifica toccata ad app aperta riusa la stessa istanza),
+  \code{windowSoftInputMode = adjustResize} (la tastiera ridimensiona il contenuto invece di
+  coprirlo). \\
+\code{ReminderReceiver} & Non esportato: solo le sveglie dell'app possono attivarlo. \\
+\code{BootReceiver} & Esportato, con filtro su \code{BOOT_COMPLETED},
+  \code{MY_PACKAGE_REPLACED}, \code{SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED}; il
+  codice ignora qualunque altra azione. \\
+\code{FileProvider} & Autorità \code{com.notenest.app.fileprovider}, non esportato, con
+  permessi concessi per singolo URI; espone solo \code{files/attachments/}. \\
+\code{AppLocalesMetadataHolderService} & Servizio di AppCompat, disabilitato, che con
+  \code{autoStoreLocales} memorizza la lingua scelta su Android precedenti al 13. \\
+\bottomrule
+\end{longtable}
+
+% -----------------------------------------------------------------------------
+\section{Accorgimenti di robustezza}
+\label{sec:robustezza}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Molti dettagli del codice esistono per un solo motivo: non perdere mai quello che l'utente ha
+scritto e non lasciare residui. Una modifica si salva anche se l'app viene chiusa di colpo; un
+file non viene cancellato finché esiste anche solo una versione che lo usa; un promemoria non
+può creare due eventi nel calendario.
+\end{panoramica}
+
+\dettagli
+\begin{longtable}{>{\raggedright\arraybackslash}p{4.4cm} >{\raggedright\arraybackslash}p{9.4cm}}
+\toprule
+\textbf{Rischio} & \textbf{Contromisura} \\
+\midrule
+\endhead
+Perdere la bozza se l'app va in background e viene chiusa dal sistema & Salvataggio a ogni
+  \code{ON_STOP} (\S\ref{sec:salvataggio}). \\
+Perdere il salvataggio finale chiudendo la nota & Il salvataggio gira in \code{appScope}, non
+  nel \code{viewModelScope} che viene cancellato. \\
+Salvataggi sovrapposti & \code{saveMutex} e un solo \code{pending} con l'ultima bozza. \\
+Note vuote abbandonate & \code{deleteIfEmpty} dopo l'ultimo salvataggio, nella stessa
+  coroutine. \\
+Doppio tocco su «Indietro» che svuota la pila di navigazione & \code{popIfResumed}. \\
+Spostare una cartella dentro sé stessa & Controllo nel dialog e nel repository
+  (\code{descendantIds}). \\
+Cicli o gerarchie anomale nel database & Visite limitate a 64 livelli; \code{descendantIds}
+  non rivisita nodi già visti. \\
+Cancellare file ancora utili & File eliminati solo se nessuna nota né versione li usa, con 24
+  ore di margine; pulizia interrotta se un contenuto non si decodifica. \\
+JSON di una nota illeggibile & \code{decode} restituisce una lista vuota invece di far cadere
+  l'app. \\
+Sveglie perse (riavvio, aggiornamento) & \code{BootReceiver} e riprogrammazione a ogni avvio;
+  le occorrenze perse arrivano dopo 5 secondi. \\
+Ricevitore terminato prima di finire & \code{goAsync()} / \code{finish()}. \\
+Eventi duplicati nel calendario & \code{calendarLock}; aggiornamento solo nello stesso
+  calendario, altrimenti elimina e ricrea; pulizia degli orfani. \\
+Errori del provider del calendario & Ogni chiamata in \code{runCatching}; senza permesso il
+  promemoria si salva comunque. \\
+Regole di ripetizione senza fine utile & \code{MAX_STEPS = 200000} nel calcolo; il pulsante
+  «Salva» richiede almeno una data futura. \\
+Preferenza con un valore non più valido & \code{runCatching { valueOf(...) }} con
+  default. \\
+\bottomrule
+\end{longtable}
+
+\begin{nota}[Limiti noti]
+\begin{itemize}
+  \item Il backup automatico di Android (\code{allowBackup}) può includere database e file, ma
+        non le sveglie: dopo un ripristino su un nuovo telefono saranno riprogrammate al primo
+        avvio dell'app; gli id degli eventi del calendario, invece, si riferiscono al vecchio
+        telefono.
+  \item Le immagini sono copiate a piena risoluzione: note con molte foto possono occupare
+        parecchio spazio.
+  \item Non esiste una funzione di esportazione o sincronizzazione delle note: i dati sono solo
+        sul dispositivo.
+  \item La ricerca testuale nelle note non è implementata.
+\end{itemize}
+\end{nota}

@@ -1,0 +1,390 @@
+% =============================================================================
+\chapter{Dati e persistenza}
+\label{cap:dati}
+% =============================================================================
+
+\begin{panoramica}
+Tutto ciò che l'utente crea è salvato sul telefono, in tre posti diversi:
+\begin{itemize}
+  \item un \textbf{database} SQLite (\code{notenest.db}) con cartelle, note, tag, promemoria e
+        versioni precedenti delle note;
+  \item una cartella privata \textbf{\code{attachments}} con le copie di immagini e file
+        allegati;
+  \item un piccolo file di \textbf{preferenze} con le scelte dell'utente (vista, tema,
+        calendario, barra degli strumenti).
+\end{itemize}
+Il contenuto di una nota non è sparso in molte tabelle: è un unico testo in formato JSON che
+descrive l'elenco dei suoi blocchi. Il \emph{repository} è l'unica classe che legge e scrive
+questi dati per conto delle schermate.
+\end{panoramica}
+
+% -----------------------------------------------------------------------------
+\section{Schema del database}
+\label{sec:schema}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Il database ha sei tabelle. Le cartelle formano un albero (ogni cartella può avere una
+cartella madre). Ogni nota sta in una cartella o nella radice («Home»). I tag sono collegati
+alle note da una tabella di collegamento, perché una nota può avere molti tag e un tag molte
+note. Promemoria e versioni appartengono a una nota. Eliminando una cartella o una nota,
+il database elimina da sé tutto ciò che contiene o che le appartiene.
+\end{panoramica}
+
+\dettagli
+La classe \code{AppDatabase} (\file{data/AppDatabase.kt}) è annotata con
+\code{@Database(version = 3, exportSchema = true)}. Lo schema di ogni versione è esportato in
+JSON in \file{app/schemas/com.notenest.app.data.AppDatabase/} (\code{1.json}, \code{2.json},
+\code{3.json}): servono a Room per verificare le migrazioni e ai test per ricreare un database
+«vecchio» (\S\ref{sec:test}).
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  tbl/.style={draw=nnblue, fill=white, rounded corners=2pt, font=\sffamily\scriptsize,
+    align=left, inner sep=4pt, anchor=north},
+  hdr/.style={font=\sffamily\small\bfseries, text=nnblueDark},
+  rel/.style={-{Stealth[length=2mm]}, thick, color=nnorange},
+]
+  \node[tbl] (folders) at (0,0) {\textbf{\color{nnblueDark}folders}\\[2pt]
+    \underline{id}\\ name\\ parentId \textrightarrow{} folders\\ createdAt};
+  \node[tbl] (notes) at (4.2,0) {\textbf{\color{nnblueDark}notes}\\[2pt]
+    \underline{id}\\ title\\ folderId \textrightarrow{} folders\\ content \textit{(JSON)}\\
+    createdAt\\ updatedAt\\ reminderAt \textit{(obsoleto)}};
+  \node[tbl] (tags) at (12.2,0) {\textbf{\color{nnblueDark}tags}\\[2pt]
+    \underline{id}\\ name\\ color \textit{(ARGB)}};
+  \node[tbl] (notetags) at (8.4,0) {\textbf{\color{nnblueDark}note\_tags}\\[2pt]
+    \underline{noteId} \textrightarrow{} notes\\ \underline{tagId} \textrightarrow{} tags};
+  \node[tbl] (reminders) at (2.2,-3.9) {\textbf{\color{nnblueDark}reminders}\\[2pt]
+    \underline{id}\\ noteId \textrightarrow{} notes\\ startAt, message\\
+    repeatType, repeatInterval\\ weekDays, repeatEnd\\ endCount, endEpochDay\\ nextAt\\
+    inCalendar, calendarEventId};
+  \node[tbl] (versions) at (7.4,-3.9) {\textbf{\color{nnblueDark}note\_versions}\\[2pt]
+    \underline{id}\\ noteId \textrightarrow{} notes\\ title\\ content \textit{(JSON)}\\ savedAt};
+
+  \draw[rel] (folders.east |- 0,-1.05) -- node[lbl, above] {N:1} (notes.west |- 0,-1.05);
+  \draw[rel] (folders.south) -- ++(0,-0.35) -- ++(-1.15,0) |- node[lbl, pos=0.25, left] {albero}
+     ($(folders.west)+(0,-0.3)$);
+  \draw[rel] (notetags.west |- 0,-0.6) -- (notes.east |- 0,-0.6);
+  \draw[rel] (notetags.east |- 0,-0.6) -- (tags.west |- 0,-0.6);
+  \draw[rel] (reminders.north) -- ++(0,0.4) -| node[lbl, pos=0.25, above] {N:1} ($(notes.south)+(-0.6,0)$);
+  \draw[rel] (versions.north) -- ++(0,0.4) -| node[lbl, pos=0.25, above] {N:1} ($(notes.south)+(0.6,0)$);
+\end{tikzpicture}
+\caption{Schema del database (versione 3). Le frecce arancioni sono chiavi esterne,
+tutte con \code{ON DELETE CASCADE}; le colonne sottolineate formano la chiave primaria.}
+\label{fig:schema}
+\end{figure}
+
+\subsection{Le tabelle}
+Ogni tabella corrisponde a una \code{data class} annotata con \code{@Entity} in
+\file{data/Entities.kt}.
+
+\paragraph{\code{folders} (\code{FolderEntity}).}
+\code{id} autoincrementale, \code{name}, \code{parentId} (nullabile: \code{null} = la
+cartella sta nella radice «Home»), \code{createdAt}. La chiave esterna su \code{parentId} punta
+alla stessa tabella con \code{CASCADE}: eliminare una cartella elimina ricorsivamente tutte le
+sottocartelle. Indice su \code{parentId}.
+
+\paragraph{\code{notes} (\code{NoteEntity}).}
+\code{id}, \code{title}, \code{folderId} (nullabile: \code{null} = nella radice),
+\code{content} (il JSON dei blocchi, \code{"[]"} di default, cap.~\ref{cap:blocchi}),
+\code{createdAt}, \code{updatedAt}. La colonna \code{reminderAt}, esposta in Kotlin come
+\code{legacyReminderAt}, è il promemoria unico della versione 1 del database: la migrazione la
+svuota e non è più usata, ma resta nello schema perché SQLite (prima della 3.35) non permette di
+eliminare colonne senza ricreare la tabella. Chiave esterna su \code{folderId} con
+\code{CASCADE}: eliminare una cartella elimina le sue note.
+
+\paragraph{\code{tags} (\code{TagEntity}).}
+\code{id}, \code{name}, \code{color} (intero ARGB a 32 bit, come lo usa Android).
+
+\paragraph{\code{note_tags} (\code{NoteTagCrossRef}).}
+Tabella di collegamento molti-a-molti con chiave primaria composta (\code{noteId},
+\code{tagId}) e due chiavi esterne in \code{CASCADE}: eliminare una nota o un tag elimina i
+collegamenti, mai l'altra parte. Indice su \code{tagId} (su \code{noteId} basta la chiave
+primaria).
+
+\paragraph{\code{reminders} (\code{ReminderEntity}).}
+Un promemoria di una nota; i campi sono descritti nel capitolo~\ref{cap:promemoria}. In breve:
+\code{startAt} (prima occorrenza), \code{message} (testo facoltativo della notifica), i campi
+della ripetizione (\code{repeatType}, \code{repeatInterval}, \code{weekDays},
+\code{repeatEnd}, \code{endCount}, \code{endEpochDay}), \code{nextAt} (prossima occorrenza,
+\code{null} se il promemoria è concluso), \code{inCalendar} e \code{calendarEventId}
+(integrazione con il calendario). Gli \code{enum} \code{RepeatType} e \code{RepeatEnd} sono
+salvati come testo con il loro nome (convertitore predefinito di Room).
+
+\paragraph{\code{note_versions} (\code{NoteVersionEntity}).}
+Una versione precedente di una nota: \code{noteId}, \code{title}, \code{content},
+\code{savedAt} (cap.~\ref{cap:annulla-versioni}).
+
+\subsection{Relazioni e classi di lettura}
+Due classi non sono tabelle ma \emph{proiezioni} che Room compone:
+\begin{itemize}
+  \item \code{NoteWithTags}: la nota (\code{@Embedded}) con la lista dei suoi tag, ottenuta
+        con \code{@Relation} attraverso la \code{Junction} \code{note_tags}, e la lista dei
+        suoi promemoria. La proprietà \code{hasUpcomingReminder} è vera se almeno un
+        promemoria ha \code{nextAt != null}: è ciò che accende l'icona della sveglia
+        nell'elenco. Le query che la restituiscono sono annotate \code{@Transaction}, così le
+        tre letture (nota, tag, promemoria) sono coerenti fra loro.
+  \item \code{TagWithCount}: un tag con il numero di note che lo usano, calcolato da una
+        sottoquery \code{SELECT COUNT(*) FROM note_tags WHERE ...}.
+\end{itemize}
+
+\subsection{I DAO}
+\file{data/Daos.kt} contiene cinque interfacce \code{@Dao}. Le letture osservabili
+restituiscono \code{Flow}; tutte le altre operazioni sono \code{suspend}.
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{11.2cm}}
+\toprule
+\textbf{DAO} & \textbf{Operazioni principali} \\
+\midrule
+\endhead
+\code{FolderDao} & \code{observeAll()} ordinata per nome senza distinzione fra maiuscole e
+  minuscole (\code{COLLATE NOCASE}); \code{getAll()}; \code{insert}; \code{rename};
+  \code{move} (cambia \code{parentId}); \code{delete} (il resto lo fanno le cascate). \\
+\code{NoteDao} & \code{observeAllWithTags()}, \code{observeWithTags(id)}, \code{get(id)},
+  \code{getInFolders(ids)}, \code{getAllContents()} (per la pulizia dei file);
+  \code{insert}, \code{update}, \code{rename} (aggiorna anche \code{updatedAt}),
+  \code{move}, \code{delete}; gestione dei tag: \code{clearTags}, \code{insertTagRefs}
+  (\code{OnConflictStrategy.IGNORE}), \code{tagCount}. \\
+\code{ReminderDao} & \code{observeForNote}, \code{get}, \code{getForNotes},
+  \code{countForNote}, \code{getInCalendar()} (quelli con \code{inCalendar = 1}),
+  \code{getPending()} (quelli con \code{nextAt} non nullo); \code{insert}, \code{update},
+  \code{setCalendarEventId}, \code{setNextAt}, \code{delete}. \\
+\code{NoteVersionDao} & \code{observeForNote} (dalla più recente), \code{get},
+  \code{latest(noteId)}, \code{contentsForNotes}, \code{getAllContents}, \code{insert},
+  \code{prune(noteId, keep)} che elimina tutte le versioni tranne le \code{keep} più
+  recenti. \\
+\code{TagDao} & \code{observeAll()}, \code{observeWithCounts()}, \code{insert},
+  \code{update}, \code{delete}. \\
+\bottomrule
+\end{longtable}
+
+\begin{nota}
+Le query ordinano per \code{savedAt DESC, id DESC}: a parità di istante (due versioni salvate
+nello stesso millisecondo, possibile nei test) vince quella inserita per ultima.
+\end{nota}
+
+% -----------------------------------------------------------------------------
+\section{Migrazioni dello schema}
+\label{sec:migrazioni}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Quando una nuova versione dell'app cambia la struttura del database, i dati già salvati devono
+essere convertiti senza perdite. NoteNest l'ha fatto due volte: per passare da un solo
+promemoria per nota a più promemoria ripetibili, e per aggiungere la cronologia delle versioni
+e il collegamento al calendario. L'aggiornamento avviene da solo la prima volta che la nuova
+versione apre il database.
+\end{panoramica}
+
+\dettagli
+\code{AppDatabase.create()} registra le due migrazioni con \code{addMigrations(MIGRATION_1_2,
+MIGRATION_2_3)}. Room le esegue in catena: un database in versione 1 passa per la 2 e arriva
+alla 3.
+
+\paragraph{\code{MIGRATION_1_2} --- più promemoria per nota.}
+\begin{enumerate}
+  \item Crea la tabella \code{reminders} con la sua chiave esterna e l'indice su
+        \code{noteId}.
+  \item Copia ogni \code{notes.reminderAt} non nullo in un promemoria \emph{non ripetuto}
+        (\code{repeatType = 'NONE'}, \code{repeatEnd = 'NEVER'}). Il \code{nextAt} è uguale a
+        \code{reminderAt} se è nel futuro, altrimenti \code{NULL}: un promemoria già passato
+        viene conservato come «concluso». L'istante attuale è passato come parametro della
+        query.
+  \item Svuota \code{notes.reminderAt}.
+\end{enumerate}
+Le sveglie programmate dalla versione 1 portavano solo l'id della nota: il
+\code{ReminderReceiver} le ignora (\S\ref{sec:ricevitori}) e la riprogrammazione all'avvio crea
+quelle nuove.
+
+\paragraph{\code{MIGRATION_2_3} --- versioni e calendario.}
+\begin{enumerate}
+  \item Crea la tabella \code{note_versions} con chiave esterna e indice.
+  \item Aggiunge a \code{reminders} le colonne \code{inCalendar INTEGER NOT NULL DEFAULT 0}
+        e \code{calendarEventId INTEGER} (nullabile). Il valore di default corrisponde
+        all'annotazione \code{@ColumnInfo(defaultValue = "0")} dell'entità, come Room
+        richiede per far combaciare lo schema.
+\end{enumerate}
+
+\begin{nota}[Come aggiungere una migrazione]
+Aumentare \code{version} in \code{@Database}, scrivere una nuova \code{Migration(3, 4)} in
+\file{data/AppDatabase.kt}, aggiungerla ad \code{addMigrations(...)}, compilare (KSP esporta
+\code{4.json}) e aggiungere un test in \code{DatabaseTest} che crea un database in versione 3
+con \code{createVersion(3)} e verifica i dati dopo l'apertura. Vedi anche
+l'appendice~\ref{app:guida}.
+\end{nota}
+
+% -----------------------------------------------------------------------------
+\section{Il repository}
+\label{sec:repository}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Il repository è la «segreteria» dei dati: le schermate gli chiedono di creare una nota, di
+spostare una cartella, di salvare un promemoria, e lui si occupa di tutto ciò che ne consegue.
+Per esempio, eliminando una cartella annulla le sveglie dei promemoria delle note contenute,
+toglie i loro eventi dal calendario e cancella i file allegati, prima di eliminare i dati dal
+database.
+\end{panoramica}
+
+\dettagli
+\code{NoteRepository} (\file{data/NoteRepository.kt}) riceve nel costruttore il database,
+\code{AttachmentStorage}, \code{ReminderScheduler}, \code{CalendarSync} e una funzione
+\code{calendarId: () -> Long}. Le sue operazioni, raggruppate per area:
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{4.2cm} >{\raggedright\arraybackslash}p{9.6cm}}
+\toprule
+\textbf{Operazione} & \textbf{Comportamento} \\
+\midrule
+\endhead
+\multicolumn{2}{l}{\textit{Cartelle}} \\
+\code{createFolder(name, parentId)} & Inserisce la cartella con il nome ripulito dagli spazi
+  iniziali e finali (\code{trim}). \\
+\code{renameFolder} & Aggiorna il nome (anch'esso \code{trim}). \\
+\code{moveFolder(id, newParentId)} & Rifiuta (restituisce \code{false}) lo spostamento di una
+  cartella dentro sé stessa o dentro una sua discendente, che creerebbe un ciclo. \\
+\code{deleteFolder(id)} & Calcola tutte le cartelle discendenti, raccoglie le note contenute,
+  annulla i loro promemoria (sveglie ed eventi), elimina i loro file e infine elimina la
+  cartella: le cascate fanno il resto. \\
+\midrule
+\multicolumn{2}{l}{\textit{Note}} \\
+\code{createNote(folderId, title)} & Inserisce una nota vuota e ne restituisce l'id. \\
+\code{saveNote(id, title, blocks)} & Codifica i blocchi in JSON; se titolo e contenuto non
+  sono cambiati non scrive nulla; altrimenti aggiorna anche \code{updatedAt}. Non elimina i
+  file tolti dalla nota (potrebbero servire ad annulla o a una versione precedente). \\
+\code{renameNote}, \code{moveNote} & Rinomina (con \code{trim}) e sposta. \\
+\code{deleteNote(id)} & Annulla i promemoria, elimina i file (anche quelli usati solo da
+  versioni precedenti) e la nota. \\
+\code{deleteIfEmpty(id)} & Elimina la nota se è completamente vuota: titolo vuoto, nessun
+  promemoria, tutti i blocchi vuoti, nessun tag (\S\ref{sec:salvataggio}). \\
+\code{setNoteTags(noteId, tagIds)} & In una transazione: cancella tutti i collegamenti e
+  inserisce quelli nuovi. \\
+\midrule
+\multicolumn{2}{l}{\textit{Versioni} (cap.~\ref{cap:annulla-versioni})} \\
+\code{snapshotVersion}, \code{restoreVersion}, \code{observeVersions} & Salvataggio e
+  ripristino delle versioni precedenti. \\
+\midrule
+\multicolumn{2}{l}{\textit{Promemoria e calendario} (cap.~\ref{cap:promemoria} e
+  \ref{cap:calendario})} \\
+\code{saveReminder}, \code{deleteReminder}, \code{onReminderFired},
+  \code{rescheduleAllReminders} & Ciclo di vita dei promemoria e delle sveglie. \\
+\code{moveCalendarEvents}, \code{cleanUpCalendarEvents} & Allineamento degli eventi nel
+  calendario scelto. \\
+\midrule
+\multicolumn{2}{l}{\textit{Tag e manutenzione}} \\
+\code{createTag}, \code{updateTag}, \code{deleteTag} & Gestione dei tag (nomi con
+  \code{trim}). \\
+\code{cleanOrphanFiles()} & Elimina gli allegati non più referenziati
+  (\S\ref{sec:allegati}). \\
+\bottomrule
+\end{longtable}
+
+\subsection*{Le cartelle discendenti}
+La funzione di primo livello \code{descendantIds(all, rootId)} è usata sia dal repository sia
+dal dialog «Sposta». Raggruppa le cartelle per \code{parentId} e visita l'albero con una pila
+esplicita (visita in profondità iterativa, senza ricorsione):
+
+\begin{lstlisting}[language=Kotlin]
+fun descendantIds(all: List<FolderEntity>, rootId: Long): Set<Long> {
+    val byParent = all.groupBy { it.parentId }
+    val result = mutableSetOf<Long>()
+    val stack = ArrayDeque<Long>().apply { add(rootId) }
+    while (stack.isNotEmpty()) {
+        val current = stack.removeLast()
+        byParent[current]?.forEach { if (result.add(it.id)) stack.add(it.id) }
+    }
+    return result
+}
+\end{lstlisting}
+Il controllo \code{result.add(...)} garantisce la terminazione anche se, per un errore, nel
+database ci fosse un ciclo. Il risultato non include \code{rootId} stessa.
+
+% -----------------------------------------------------------------------------
+\section{Immagini e file allegati}
+\label{sec:allegati}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Quando si aggiunge un'immagine o un file a una nota, NoteNest ne fa una \emph{copia} nella
+propria memoria privata. In questo modo la nota resta integra anche se l'originale viene
+spostato o cancellato dalla galleria o dai download. I file che nessuna nota usa più vengono
+eliminati automaticamente, con un margine di sicurezza di un giorno.
+\end{panoramica}
+
+\dettagli
+\code{AttachmentStorage} (\file{data/AttachmentStorage.kt}) gestisce la cartella
+\code{filesDir/attachments} (memoria interna privata dell'app, non accessibile ad altre app).
+
+\paragraph{Importazione.} \code{import(uri)}, eseguita su \code{Dispatchers.IO}:
+\begin{enumerate}
+  \item legge dal \code{ContentResolver} il nome visualizzato (\code{OpenableColumns.DISPLAY_NAME},
+        \code{"file"} se assente) e il tipo MIME (\code{application/octet-stream} se ignoto);
+  \item costruisce un nome sicuro sostituendo con \code{_} ogni carattere diverso da lettere
+        ASCII, cifre, punto, trattino e trattino basso, e tenendo al massimo gli ultimi 80
+        caratteri (così l'estensione si conserva);
+  \item crea il file \code{<UUID>_<nome sicuro>}: l'UUID rende il nome univoco anche
+        importando due volte lo stesso file;
+  \item copia il contenuto e restituisce uno \code{StoredFile(path, displayName, mimeType,
+        size)}, dove \code{path} è solo il nome del file dentro \code{attachments}.
+\end{enumerate}
+Nei blocchi della nota si salva \code{path} (relativo): se in futuro la cartella cambiasse
+posizione, i riferimenti resterebbero validi.
+
+\paragraph{Condivisione con altre app.} Per aprire un allegato con un'app esterna serve un URI
+\code{content://}: \code{uriFor(path)} lo ottiene da un \code{FileProvider} con autorità
+\code{com.notenest.app.fileprovider}, configurato nel manifest e in
+\file{res/xml/file_paths.xml} per esporre solo la cartella \code{attachments/}.
+
+\paragraph{Pulizia dei file orfani.} \code{NoteRepository.cleanOrphanFiles()}, eseguita a ogni
+avvio:
+\begin{enumerate}
+  \item legge il contenuto di \emph{tutte} le note e di \emph{tutte} le versioni e raccoglie i
+        \code{path} di immagini e allegati (\code{Block.filePaths()});
+  \item se anche un solo contenuto non si riesce a decodificare, si ferma senza eliminare
+        nulla: meglio un file in più che un allegato perso;
+  \item chiama \code{deleteUnreferenced(referenced, olderThanMillis = 24 ore)}, che elimina i
+        file non referenziati e modificati più di 24 ore fa.
+\end{enumerate}
+Il margine di 24 ore protegge i file appena importati in una modifica ancora in corso (non
+ancora salvata nel database). I file orfani nascono, per esempio, quando si aggiunge
+un'immagine e poi la si toglie, o quando una versione che la usava esce dalle ultime 30.
+
+\paragraph{Eliminazione immediata.} Quando si elimina una nota o una cartella, i file della nota
+\emph{e delle sue versioni} vengono eliminati subito (\code{deleteFiles}), prima di cancellare i
+dati dal database.
+
+% -----------------------------------------------------------------------------
+\section{Preferenze dell'utente}
+\label{sec:preferenze}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Alcune scelte non riguardano le note ma l'app: la vista preferita (albero o icone), il tema, il
+calendario dove scrivere i promemoria e se mostrare la barra per inserire blocchi. Sono salvate
+in un file di preferenze e ricordate fra un avvio e l'altro. La lingua è gestita direttamente
+da Android.
+\end{panoramica}
+
+\dettagli
+\code{SettingsStore} (\file{data/SettingsStore.kt}) usa le \code{SharedPreferences} di nome
+\code{"settings"}. Ogni preferenza è esposta come \code{StateFlow} (così la UI si aggiorna
+quando cambia) e ha un setter che scrive su disco (\code{apply()}, asincrono) e aggiorna il
+flusso.
+
+\begin{center}
+\begin{tabular}{l >{\raggedright\arraybackslash}p{4.6cm} l >{\raggedright\arraybackslash}p{3.8cm}}
+\toprule
+\textbf{Chiave} & \textbf{Tipo} & \textbf{Default} & \textbf{Significato} \\
+\midrule
+\code{view_mode} & \code{ViewMode} (\code{TREE}/\code{GRID}) & \code{TREE} & Vista dell'elenco \\
+\code{theme} & \code{ThemeMode} (\code{SYSTEM}/\code{LIGHT}/\code{DARK}) & \code{SYSTEM} & Tema \\
+\code{block_bar} & \code{Boolean} & \code{true} & Barra di inserimento blocchi \\
+\code{calendar_id} & \code{Long} & \code{-1} & Calendario dei promemoria (-1 = nessuno) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Gli \code{enum} sono salvati con il loro nome; un valore non riconosciuto (per esempio dopo un
+cambio di codice) ricade sul default grazie a \code{runCatching { valueOf(...) }}. La lingua
+non è in queste preferenze: \code{language} e \code{setLanguage} delegano ad AppCompat
+(\S\ref{sec:lingue}). Il tema è descritto nel \S\ref{sec:tema}.

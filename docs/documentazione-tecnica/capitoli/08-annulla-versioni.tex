@@ -1,0 +1,168 @@
+% =============================================================================
+\chapter{Annulla, ripeti e cronologia delle versioni}
+\label{cap:annulla-versioni}
+% =============================================================================
+
+\begin{panoramica}
+NoteNest offre due reti di sicurezza complementari:
+\begin{itemize}
+  \item \textbf{Annulla / Ripeti} funziona \emph{durante} una sessione di modifica: torna
+        indietro di un passo alla volta, fino a 100 passi. Finita la modifica, questa storia non
+        c'è più;
+  \item la \textbf{cronologia delle versioni} funziona \emph{fra} una sessione e l'altra: ogni
+        volta che si inizia a modificare una nota, la versione precedente viene conservata. Le
+        ultime 30 versioni di ogni nota si possono consultare e ripristinare in qualsiasi
+        momento, anche giorni dopo.
+\end{itemize}
+\end{panoramica}
+
+% -----------------------------------------------------------------------------
+\section{Annulla e ripeti}
+\label{sec:annulla}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Mentre si scrive, l'app non registra ogni singola lettera: raggruppa la digitazione e crea un
+passo quando ci si ferma per un attimo (poco meno di un secondo). Ogni operazione sui blocchi
+(aggiungere, spostare, eliminare, convertire) è invece un passo a sé. Il pulsante Annulla torna
+al passo precedente, Ripeti rifà ciò che è stato annullato; una nuova modifica dopo un
+annullamento cancella i passi che si sarebbero potuti ripetere, come in ogni editor.
+\end{panoramica}
+
+\dettagli
+\subsection{La struttura dati \code{UndoHistory}}
+\file{model/UndoHistory.kt} definisce una classe generica, indipendente da Android e quindi
+testabile con un semplice JUnit:
+
+\begin{lstlisting}[language=Kotlin]
+class UndoHistory<T>(private val limit: Int = 100) {
+    private val past = ArrayDeque<T>()
+    private val future = ArrayDeque<T>()
+    var current: T? = null
+        private set
+    fun reset(state: T)          // nuova storia con un solo stato
+    fun record(state: T): Boolean // nuovo stato; false se uguale al corrente
+    fun undo(): T?                // torna indietro, null se non si puo'
+    fun redo(): T?                // va avanti, null se non si puo'
+}
+\end{lstlisting}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[st/.style={draw=nnblue, fill=nnblueLight, minimum width=9mm, minimum height=7mm, font=\sffamily\small}]
+  \node[lbl] at (-1.6,0) {\code{past}};
+  \node[st] (a) at (0,0) {A}; \node[st, right=1mm of a] (b) {B}; \node[st, right=1mm of b] (c) {C};
+  \node[st, fill=nnorangeLight, draw=nnorange, right=10mm of c] (d) {D};
+  \node[lbl, above=1mm of d] {\code{current}};
+  \node[st, fill=nngreyLight, draw=nngrey, right=10mm of d] (e) {E};
+  \node[lbl, right=2mm of e] {\code{future}};
+  \draw[arr] (d.south) to[bend left=35] node[lbl, below] {\code{undo()}: D va in \code{future}, C diventa corrente} (c.south);
+  \draw[arr, color=nngreen] (d.north east) to[bend left=35] node[lbl, above] {\code{redo()}} (e.north west);
+\end{tikzpicture}
+\caption{Le due pile di \code{UndoHistory}. \code{record(X)} mette D in \code{past}, rende X
+corrente e svuota \code{future}.}
+\end{figure}
+
+Dettagli rilevanti:
+\begin{itemize}
+  \item \code{record} confronta il nuovo stato con quello corrente (\code{==}): grazie alle
+        \code{data class}, uno stato identico non crea un passo vuoto;
+  \item oltre \code{limit} stati passati, il più vecchio viene scartato (\code{removeFirst});
+  \item qualsiasi \code{record} svuota \code{future}.
+\end{itemize}
+
+\subsection{Integrazione nel \code{NoteViewModel}}
+Lo stato registrato è uno \code{Snapshot(title, blocks)}: titolo e lista immutabile dei blocchi
+(con il testo formattato già sincronizzato in HTML). Poiché i blocchi sono immutabili, gli
+snapshot condividono gli oggetti non modificati e costano poco.
+
+\paragraph{\code{onChanged(immediate)}.} Ogni modifica della bozza passa da qui:
+\begin{itemize}
+  \item segna la bozza come modificata (\code{dirty = true});
+  \item se \code{immediate} (modifiche strutturali) registra subito un passo
+        (\code{checkpoint()});
+  \item altrimenti (digitazione) cancella il timer precedente e ne avvia uno nuovo: il passo
+        viene registrato dopo \code{TYPING_PAUSE_MS = 700} millisecondi senza altre
+        modifiche. Nel frattempo \code{canUndo} diventa subito vero, perché la modifica in
+        corso è già annullabile.
+\end{itemize}
+Durante un ripristino (\code{restoring = true}) e fuori dalla modifica \code{onChanged} non
+registra nulla.
+
+\paragraph{\code{undo()} e \code{redo()}.} Se c'è un passo in attesa del timer lo registrano
+subito (così l'annullamento riguarda anche le ultime lettere scritte), poi chiedono lo stato a
+\code{UndoHistory} e lo applicano con \code{restore(snapshot)}:
+\begin{enumerate}
+  \item rimpiazza titolo e blocchi della bozza;
+  \item \textbf{svuota \code{richStates}}: gli editor di testo formattato vengono ricreati
+        dall'HTML ripristinato alla prossima composizione (è il modo più semplice e sicuro di
+        riportare anche la formattazione allo stato precedente);
+  \item azzera blocco attivo e richieste di focus;
+  \item segna la bozza come modificata, così verrà salvata.
+\end{enumerate}
+
+\paragraph{Stato iniziale.} \code{beginEditing} chiama \code{history.reset(...)} con la nota
+come appena aperta, dopo aver fatto normalizzare l'HTML agli editor
+(\S\ref{sec:salvataggio}). La storia non viene salvata: lasciando la modifica e rientrando, si
+riparte da capo (ma la versione precedente è nella cronologia).
+
+% -----------------------------------------------------------------------------
+\section{La cronologia delle versioni}
+\label{sec:versioni}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Dal menu della nota, «Cronologia versioni» mostra l'elenco delle versioni precedenti con data
+e inizio del testo. Toccandone una la si vede per intero; il pulsante «Ripristina» la rimette
+al posto della nota attuale. Anche il ripristino è reversibile: il testo che c'era prima finisce
+a sua volta nella cronologia.
+\end{panoramica}
+
+\dettagli
+\subsection{Quando si crea una versione}
+\code{NoteRepository.snapshotVersion(noteId)} salva lo stato \emph{attuale nel database} della
+nota in \code{note_versions}. È chiamata in due momenti:
+\begin{enumerate}
+  \item all'inizio di ogni modifica (\code{beginEditing}): si conserva la nota com'era prima;
+  \item all'inizio di un ripristino (\code{restoreVersion}): si conserva il testo che sta per
+        essere sostituito.
+\end{enumerate}
+La funzione non salva nulla se:
+\begin{itemize}
+  \item la nota ha titolo vuoto e tutti i blocchi vuoti (una nota appena creata);
+  \item la versione più recente ha già lo stesso titolo e contenuto (aprire e chiudere la
+        modifica senza cambiare nulla non crea doppioni).
+\end{itemize}
+La versione ha \code{savedAt = note.updatedAt}: la data mostrata è quella in cui quel testo era
+stato salvato, non quella in cui è entrato nella cronologia. Dopo ogni inserimento,
+\code{prune(noteId, MAX_VERSIONS)} con \code{MAX_VERSIONS = 30} elimina le versioni più vecchie.
+
+\subsection{Ripristino}
+\code{restoreVersion(versionId)} legge la versione e la nota, chiama \code{snapshotVersion} sulla
+nota (che salva il testo attuale) e aggiorna la nota con titolo e contenuto della versione e
+\code{updatedAt} = adesso. L'interfaccia mostra poi il messaggio «Versione ripristinata. Il
+testo precedente è nella cronologia.».
+
+\subsection{L'interfaccia}
+\code{VersionHistoryDialog} (\file{ui/note/VersionHistory.kt}) è un pannello a schermo intero
+(\code{FullScreenPanel}, \S\ref{sec:componenti}) con due livelli:
+\begin{itemize}
+  \item \textbf{elenco}: per ogni versione la data e, su due righe, titolo e
+        \code{previewText()} separati da una lineetta. Le versioni identiche alla nota attuale
+        sono nascoste (non avrebbe senso ripristinarle). Se l'elenco è vuoto, un messaggio
+        spiega quando vengono create le versioni;
+  \item \textbf{anteprima}: la versione disegnata con gli stessi \code{BlockView} della lettura,
+        in sola lettura (toccare una casella non fa nulla), con il pulsante «Ripristina» in
+        alto. Indietro torna all'elenco.
+\end{itemize}
+
+\subsection{Versioni e file allegati}
+Il contenuto di una versione può fare riferimento a immagini o file che la nota attuale non usa
+più. Per questo:
+\begin{itemize}
+  \item \code{saveNote} non elimina mai i file tolti da una nota;
+  \item la pulizia dei file orfani considera anche il contenuto delle versioni
+        (\S\ref{sec:allegati});
+  \item eliminando una nota si eliminano anche i file usati solo dalle sue versioni.
+\end{itemize}
+Un file esce davvero dal dispositivo solo quando nessuna nota e nessuna versione lo usa più.

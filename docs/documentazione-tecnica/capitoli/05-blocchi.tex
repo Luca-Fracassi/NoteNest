@@ -1,0 +1,164 @@
+% =============================================================================
+\chapter{Il modello a blocchi delle note}
+\label{cap:blocchi}
+% =============================================================================
+
+\begin{panoramica}
+Una nota è fatta di un \textbf{titolo} e di una sequenza ordinata di \textbf{blocchi}. Ogni
+blocco è un «mattoncino» di un certo tipo: un paragrafo di testo, un elenco, una lista di cose
+da fare, un'immagine, una tabella o un file allegato. I blocchi si possono aggiungere,
+spostare, convertire ed eliminare; lo stesso tipo può comparire più volte e in qualunque punto.
+Nel database l'intera sequenza è salvata come un unico testo in formato JSON, leggibile e
+facile da estendere con nuovi tipi di blocco.
+\end{panoramica}
+
+% -----------------------------------------------------------------------------
+\section{I tipi di blocco}
+\label{sec:tipi-blocco}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Ci sono sei tipi di blocco. Ognuno ha un identificatore univoco, che permette all'app di
+riconoscerlo anche dopo uno spostamento, e i dati che gli servono.
+\end{panoramica}
+
+\dettagli
+I tipi sono definiti in \file{model/Blocks.kt} come implementazioni di un'interfaccia
+\code{sealed}:
+
+\begin{lstlisting}[language=Kotlin]
+@Serializable
+sealed interface Block {
+    val id: String
+}
+\end{lstlisting}
+
+Essendo \code{sealed}, il compilatore conosce tutti i tipi possibili: ogni \code{when} che li
+elenca è controllato in modo esaustivo, e aggiungere un nuovo tipo segnala tutti i punti del
+codice da aggiornare.
+
+\begin{longtable}{>{\raggedright\arraybackslash}p{2.8cm} >{\raggedright\arraybackslash}p{1.9cm} >{\raggedright\arraybackslash}p{8.9cm}}
+\toprule
+\textbf{Classe} & \textbf{JSON} & \textbf{Campi} \\
+\midrule
+\endhead
+\code{TextBlock} & \code{text} & \code{text}: testo semplice (usato per anteprime e
+  controlli «è vuoto?»); \code{html}: il testo con la formattazione (nullabile: le note scritte
+  prima della formattazione hanno solo \code{text}). \\
+\code{ListBlock} & \code{list} & \code{ordered}: \code{false} = puntato, \code{true} =
+  numerato; \code{items}: lista di \code{ListItem(id, text)}. Parte con una voce vuota. \\
+\code{ChecklistBlock} & \code{checklist} & \code{items}: lista di \code{CheckItem(id, text,
+  checked)}. \\
+\code{ImageBlock} & \code{image} & \code{path}: nome del file in \code{attachments};
+  \code{caption}: didascalia; \code{width}: larghezza come frazione della larghezza della
+  nota (da 0{,}25 a 1, default 1). \\
+\code{TableBlock} & \code{table} & \code{rows}: lista di righe, ciascuna lista di celle di
+  testo (default $3\times3$ vuota); \code{header}: se la prima riga è un'intestazione
+  (default \code{true}). \\
+\code{FileBlock} & \code{file} & \code{path}, \code{name} (nome originale), \code{mimeType},
+  \code{size} (byte). \\
+\bottomrule
+\end{longtable}
+
+Gli identificatori (\code{id} dei blocchi e delle voci di elenco) sono UUID casuali generati da
+\code{newId()}. Le voci di elenco hanno un proprio id perché l'editor deve poter dare il focus
+a una voce precisa e Compose deve riconoscere ogni voce fra una ricomposizione e l'altra
+(\code{key(item.id)}).
+
+% -----------------------------------------------------------------------------
+\section{Formato JSON}
+\label{sec:json}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Il contenuto di una nota è un array JSON: un oggetto per blocco, con un campo \code{type} che
+dice di che blocco si tratta. Il formato è tollerante: campi sconosciuti vengono ignorati e
+campi mancanti prendono un valore predefinito, così le note scritte da versioni precedenti
+dell'app continuano ad aprirsi.
+\end{panoramica}
+
+\dettagli
+La codifica è di \code{BlockCodec}, che usa kotlinx.serialization con questa configurazione:
+
+\begin{lstlisting}[language=Kotlin]
+private val json = Json {
+    ignoreUnknownKeys = true      // campi in piu' (es. di versioni future): ignorati
+    encodeDefaults = true         // scrive anche i campi con valore di default
+    classDiscriminator = "type"   // nome del campo che indica il tipo di blocco
+}
+\end{lstlisting}
+
+Il valore del discriminatore viene dall'annotazione \code{@SerialName} di ogni classe
+(\code{"text"}, \code{"list"}, \ldots). Esempio di una nota con tre blocchi:
+
+\begin{lstlisting}[language=JSON]
+[
+  {"type":"text","id":"6f1c...","text":"Spesa per sabato",
+   "html":"<p><b>Spesa</b> per sabato</p>"},
+  {"type":"checklist","id":"a93e...","items":[
+     {"id":"11b2...","text":"Pane","checked":true},
+     {"id":"c7d0...","text":"Latte","checked":false}]},
+  {"type":"image","id":"0d4f...","path":"3e9a..._scontrino.jpg",
+   "caption":"","width":0.5}
+]
+\end{lstlisting}
+
+\paragraph{Decodifica.} \code{decodeOrNull(content)} restituisce \code{null} se il JSON non è
+valido; \code{decode(content)} restituisce in quel caso una lista vuota. La prima variante è
+usata dove un errore deve fermare un'operazione rischiosa (la pulizia dei file orfani,
+\S\ref{sec:allegati}); la seconda ovunque si debba solo mostrare la nota.
+
+\paragraph{Compatibilità.} Un \code{TextBlock} senza \code{html} (formato della versione
+precedente alla formattazione) si decodifica con \code{html = null} e viene mostrato come testo
+semplice; alla prima modifica l'editor lo converte in testo formattato. Questo caso è verificato
+da \code{DatabaseTest} (\S\ref{sec:test}).
+
+\begin{nota}
+Un tipo di blocco sconosciuto (per esempio scritto da una versione futura) farebbe fallire la
+decodifica dell'intera nota, perché la gerarchia \code{sealed} è chiusa. Se un giorno si
+aggiungesse un tipo e si volesse permettere di tornare a una versione precedente dell'app,
+occorrerebbe un deserializzatore polimorfico con un tipo di ripiego.
+\end{nota}
+
+% -----------------------------------------------------------------------------
+\section{Funzioni di supporto}
+\label{sec:blocchi-helper}
+% -----------------------------------------------------------------------------
+
+\begin{panoramica}
+Alcune domande sui blocchi si fanno in molti punti dell'app: «questo blocco è vuoto?», «quali
+file usa?», «qual è la prima riga di testo della nota?». Le risposte sono raccolte in poche
+funzioni comuni. Altre funzioni modificano le tabelle (aggiungere, spostare, eliminare righe e
+colonne) sempre producendo una tabella nuova.
+\end{panoramica}
+
+\dettagli
+\paragraph{\code{Block.isBlank()}.} Testo vuoto o fatto di spazi; elenco o lista con tutte le
+voci vuote; tabella con tutte le celle vuote. Immagini e file non sono mai vuoti. Serve a
+scartare i blocchi vuoti al salvataggio, a decidere se una nota nuova va eliminata e a
+mostrare in lettura l'avviso «Questa nota è vuota».
+
+\paragraph{\code{Block.filePaths()}.} I \code{path} usati da un blocco (uno per immagini e file,
+nessuno per gli altri): base della pulizia dei file.
+
+\paragraph{\code{List<Block>.previewText()}.} La prima riga non vuota del primo blocco di testo,
+elenco o lista che ne ha una. È il testo delle notifiche quando il promemoria non ne ha uno
+proprio e l'anteprima nella cronologia versioni.
+
+\paragraph{Operazioni sulle tabelle.} Sono funzioni di estensione su \code{TableBlock} che
+restituiscono una copia modificata:
+\begin{itemize}
+  \item \code{columnCount}: il numero di colonne è la lunghezza della riga più lunga (le righe
+        potrebbero in teoria avere lunghezze diverse);
+  \item \code{withCell(r, c, value)}: cambia una cella;
+  \item \code{addRow()}, \code{addColumn()}: aggiungono in fondo;
+  \item \code{insertRow(at)}, \code{insertColumn(at)}: inseriscono in una posizione,
+        limitata all'intervallo valido con \code{coerceIn};
+  \item \code{deleteRow(i)}, \code{deleteColumn(i)}: una tabella conserva sempre almeno una
+        riga e una colonna; un indice non valido lascia la tabella invariata;
+  \item \code{moveRow(from, to)}, \code{moveColumn(from, to)}: spostano togliendo l'elemento e
+        reinserendolo nella nuova posizione; indici non validi o uguali non cambiano nulla.
+\end{itemize}
+Restituire sempre un nuovo oggetto (invece di modificare quello esistente) è ciò che permette
+ad annulla/ripeti di conservare gli stati precedenti senza copie difensive
+(cap.~\ref{cap:annulla-versioni}).

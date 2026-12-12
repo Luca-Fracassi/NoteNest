@@ -1,0 +1,247 @@
+% =============================================================================
+%  NoteNest — Documentazione tecnica e funzionale
+%  Compilare con:  latexmk -pdf main.tex   (oppure: pdflatex main.tex due volte)
+% =============================================================================
+\documentclass[11pt,a4paper,oneside]{report}
+
+% --- Lingua, codifica, caratteri --------------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[italian]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{textcomp}
+
+% --- Impaginazione ------------------------------------------------------------
+\usepackage[a4paper,margin=2.5cm,headheight=14pt]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parskip}{4pt}
+\setlength{\emergencystretch}{3em}
+
+% --- Tabelle, colori, grafica ----------------------------------------------------
+\usepackage{xcolor}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{multirow}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc,backgrounds}
+\usepackage[most]{tcolorbox}
+\usepackage{listings}
+
+% --- Collegamenti ---------------------------------------------------------------
+\usepackage[hidelinks,bookmarksnumbered]{hyperref}
+\hypersetup{
+  pdftitle={NoteNest - Documentazione tecnica},
+  pdfauthor={Progetto NoteNest},
+  pdfsubject={Funzionamento dell'app Android NoteNest},
+}
+
+% --- Palette del documento (riprende l'azzurro dell'icona dell'app) ---------------
+\definecolor{nnblue}{HTML}{2D7FF9}
+\definecolor{nnblueDark}{HTML}{1A4F9C}
+\definecolor{nnblueLight}{HTML}{E8F1FE}
+\definecolor{nnorange}{HTML}{E65100}
+\definecolor{nnorangeLight}{HTML}{FFF3E8}
+\definecolor{nngrey}{HTML}{5F6368}
+\definecolor{nngreyLight}{HTML}{F4F5F7}
+\definecolor{nngreen}{HTML}{2E7D32}
+
+% --- Titoli ------------------------------------------------------------------------
+\titleformat{\chapter}[display]
+  {\normalfont\sffamily\bfseries\color{nnblueDark}}
+  {\large\MakeUppercase{\chaptertitlename}\ \thechapter}
+  {6pt}{\Huge}
+\titlespacing*{\chapter}{0pt}{-10pt}{22pt}
+\titleformat{\section}{\normalfont\sffamily\Large\bfseries\color{nnblueDark}}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\normalfont\sffamily\large\bfseries\color{nnblueDark}}{\thesubsection}{0.8em}{}
+\titleformat{\subsubsection}{\normalfont\sffamily\normalsize\bfseries}{\thesubsubsection}{0.8em}{}
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{2}
+
+% --- Intestazioni --------------------------------------------------------------------
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\sffamily\small\color{nngrey}NoteNest --- Documentazione tecnica}
+\fancyhead[R]{\sffamily\small\color{nngrey}\leftmark}
+\fancyfoot[C]{\sffamily\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\chaptermark}[1]{\markboth{#1}{}}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\sffamily\small\thepage}\renewcommand{\headrulewidth}{0pt}}
+
+% --- Riquadri: panoramica (alto livello) e dettagli tecnici ----------------------------
+% Ogni argomento si apre con un riquadro "In breve" e prosegue con i dettagli tecnici.
+\newtcolorbox{panoramica}[1][]{%
+  enhanced, breakable,
+  colback=nnblueLight, colframe=nnblue, boxrule=0pt, leftrule=3pt, arc=2pt,
+  left=8pt, right=8pt, top=6pt, bottom=6pt,
+  fonttitle=\sffamily\bfseries\small, coltitle=nnblueDark,
+  attach title to upper, after title={\quad},
+  title={In breve#1}, before skip=8pt, after skip=10pt}
+
+\newtcolorbox{nota}[1][Nota]{%
+  enhanced, breakable,
+  colback=nnorangeLight, colframe=nnorange, boxrule=0pt, leftrule=3pt, arc=2pt,
+  left=8pt, right=8pt, top=5pt, bottom=5pt,
+  fonttitle=\sffamily\bfseries\small, coltitle=nnorange,
+  attach title to upper, after title={\quad}, title={#1},
+  before skip=8pt, after skip=8pt}
+
+% Intestazione che separa la panoramica dai dettagli tecnici.
+\newcommand{\dettagli}{%
+  \par\smallskip\noindent{\sffamily\small\bfseries\color{nngrey}%
+  \rule[0.5ex]{1.2em}{0.4pt}\ DETTAGLI TECNICI\ \rule[0.5ex]{1.2em}{0.4pt}}\par\smallskip}
+
+% --- Codice --------------------------------------------------------------------------
+% \code e \file stampano il testo cos\`i com'\`e (in monospaziato) e permettono di andare a capo
+% dopo . _ / ( ) , = : < > [ ] e, con una penalit\`a, prima di una maiuscola che segue una minuscola
+% (nomi in camelCase).
+\ExplSyntaxOn
+\str_new:N \l__nn_code_str
+\tl_new:N \l__nn_code_tl
+\bool_new:N \l__nn_prev_lower_bool
+\cs_new_protected:Npn \nn_code:n #1
+  {
+    \str_set:Nn \l__nn_code_str {#1}
+    \tl_clear:N \l__nn_code_tl
+    \bool_set_false:N \l__nn_prev_lower_bool
+    \str_map_inline:Nn \l__nn_code_str
+      {
+        \str_case:nnF {##1}
+          {
+            { . } { \tl_put_right:Nn \l__nn_code_tl { ##1 \allowbreak } }
+            { _ } { \tl_put_right:Nn \l__nn_code_tl { ##1 \allowbreak } }
+            { / } { \tl_put_right:Nn \l__nn_code_tl { ##1 \allowbreak } }
+            { ( } { \tl_put_right:Nn \l__nn_code_tl { ##1 \allowbreak } }
+            { ) } { \tl_put_right:Nn \l__nn_code_tl { ##1 \allowbreak } }
+            { = } { \tl_put_right:Nn \l__nn_code_tl { ##1 \allowbreak } }
+            { : } { \tl_put_right:Nn \l__nn_code_tl { ##1 \allowbreak } }
+            { < } { \tl_put_right:Nn \l__nn_code_tl { ##1 \allowbreak } }
+            { > } { \tl_put_right:Nn \l__nn_code_tl { ##1 \allowbreak } }
+            { [ } { \tl_put_right:Nn \l__nn_code_tl { ##1 \allowbreak } }
+            { ] } { \tl_put_right:Nn \l__nn_code_tl { ##1 \allowbreak } }
+            { , } { \tl_put_right:Nn \l__nn_code_tl { ##1 \allowbreak } }
+          }
+          {
+            \bool_lazy_and:nnT
+              { \l__nn_prev_lower_bool }
+              { \int_compare_p:nNn { `##1 } > { 64 } && \int_compare_p:nNn { `##1 } < { 91 } }
+              { \tl_put_right:Nn \l__nn_code_tl { \penalty 2000 \scan_stop: } }
+            \tl_put_right:Nn \l__nn_code_tl {##1}
+          }
+        \bool_set:Nn \l__nn_prev_lower_bool
+          { \int_compare_p:nNn { `##1 } > { 96 } && \int_compare_p:nNn { `##1 } < { 123 } }
+      }
+    \tl_use:N \l__nn_code_tl
+  }
+\DeclareRobustCommand{\code}[1]{\texttt{\nn_code:n {#1}}}
+\DeclareRobustCommand{\file}[1]{\texttt{\color{nnblueDark}\nn_code:n {#1}}}
+\ExplSyntaxOff
+% Nei segnalibri del PDF i comandi di codice diventano testo semplice.
+\pdfstringdefDisableCommands{\def\code#1{#1}\def\file#1{#1}}
+
+\lstdefinelanguage{Kotlin}{
+  morekeywords={package,import,class,interface,object,fun,val,var,return,if,else,when,
+    for,while,in,is,as,null,true,false,data,sealed,enum,private,override,suspend,
+    companion,const,this,by,get,set,try,catch,finally,init,lateinit,abstract,open},
+  sensitive=true,
+  morecomment=[l]{//},
+  morecomment=[s]{/*}{*/},
+  morestring=[b]",
+}
+\lstdefinelanguage{JSON}{
+  morestring=[b]",
+  literate={:}{{\color{nngrey}:}}1 {,}{{\color{nngrey},}}1,
+}
+\lstset{
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{nnblueDark}\bfseries,
+  commentstyle=\color{nngreen}\itshape,
+  stringstyle=\color{nnorange},
+  backgroundcolor=\color{nngreyLight},
+  frame=l, framerule=2pt, rulecolor=\color{nnblue!60},
+  xleftmargin=10pt, framexleftmargin=6pt,
+  aboveskip=8pt, belowskip=8pt,
+  breaklines=true, breakatwhitespace=false,
+  columns=fullflexible, keepspaces=true,
+  showstringspaces=false, tabsize=4,
+  upquote=true,
+  literate={à}{{\`a}}1 {è}{{\`e}}1 {é}{{\'e}}1 {ì}{{\`i}}1 {ò}{{\`o}}1 {ù}{{\`u}}1
+           {–}{{--}}1 {·}{{$\cdot$}}1 {→}{{$\rightarrow$}}1 {≥}{{$\geq$}}1,
+}
+
+% --- Stili TikZ comuni ----------------------------------------------------------------
+\tikzset{
+  box/.style={draw=nnblue, fill=nnblueLight, rounded corners=3pt, align=center,
+    font=\sffamily\small, inner sep=5pt, minimum height=8mm},
+  boxo/.style={draw=nnorange, fill=nnorangeLight, rounded corners=3pt, align=center,
+    font=\sffamily\small, inner sep=5pt, minimum height=8mm},
+  boxg/.style={draw=nngrey, fill=nngreyLight, rounded corners=3pt, align=center,
+    font=\sffamily\small, inner sep=5pt, minimum height=8mm},
+  arr/.style={-{Stealth[length=2.5mm]}, thick, color=nngrey},
+  lbl/.style={font=\sffamily\scriptsize, color=nngrey, align=center},
+}
+
+% =============================================================================
+\begin{document}
+
+% --- Frontespizio -------------------------------------------------------------------
+\pagenumbering{Alph}
+\begin{titlepage}
+  \centering
+  \vspace*{2.5cm}
+  \begin{tikzpicture}
+    \fill[nnblue, rounded corners=14pt] (0,0) rectangle (3,3);
+    \fill[white, rotate around={-8:(1.5,1.7)}, rounded corners=2pt] (0.85,0.95) rectangle (2.15,2.5);
+    \foreach \y in {2.15,1.9,1.65,1.4}
+      \draw[nnblue!70, line width=1.2pt, rotate around={-8:(1.5,1.7)}] (1.05,\y) -- (1.95,\y);
+    \fill[nnorange, rounded corners=6pt] (0.55,0.5) rectangle (2.45,1.05);
+    \foreach \x in {0.75,1.05,...,2.3}
+      \draw[nnorange!60!black, line width=0.8pt] (\x,0.55) -- (\x+0.15,1.0);
+  \end{tikzpicture}\par
+  \vspace{1.2cm}
+  {\sffamily\bfseries\fontsize{40}{46}\selectfont\color{nnblueDark} NoteNest\par}
+  \vspace{0.4cm}
+  {\sffamily\Large App Android per note e appunti\par}
+  \vspace{1.6cm}
+  {\sffamily\LARGE\color{nngrey} Documentazione tecnica e funzionale\par}
+  \vspace{0.6cm}
+  {\large Come funziona l'app: dall'interfaccia al database,\\ dai promemoria al calendario\par}
+  \vfill
+  \begin{tabular}{rl}
+    \textbf{Versione dell'app documentata:} & 0.3.3 (\code{versionCode} 6) \\
+    \textbf{Schema del database:} & versione 3 \\
+    \textbf{Codice di riferimento:} & commit \code{70336d7} \\
+    \textbf{Data del documento:} & 12 dicembre 2026 \\
+  \end{tabular}
+  \vspace{1cm}
+\end{titlepage}
+
+\pagenumbering{roman}
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+
+\input{capitoli/01-introduzione}
+\input{capitoli/02-architettura}
+\input{capitoli/03-dati}
+\input{capitoli/04-cartelle}
+\input{capitoli/05-blocchi}
+\input{capitoli/06-lettura-modifica}
+\input{capitoli/07-testo-formattato}
+\input{capitoli/08-annulla-versioni}
+\input{capitoli/09-tag}
+\input{capitoli/10-promemoria}
+\input{capitoli/11-calendario}
+\input{capitoli/12-impostazioni-ui}
+\input{capitoli/13-piattaforma}
+\input{capitoli/14-build-test}
+
+\appendix
+\input{capitoli/appendici}
+
+\end{document}
