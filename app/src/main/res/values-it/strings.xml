@@ -261,13 +261,18 @@
     <string name="share_text_images">Testo e immagini</string>
     <string name="share_text_images_desc">Per messaggi, email e altre app. Le immagini vengono allegate; i file allegati sono indicati per nome.</string>
     <string name="share_pdf">PDF</string>
-    <string name="share_pdf_desc">Un documento con la nota impaginata, immagini comprese e link cliccabili.</string>
+    <string name="share_pdf_desc">Un documento con la nota impaginata, immagini comprese, link cliccabili e cose da fare spuntabili.</string>
     <string name="share_preparing">Preparazione…</string>
     <string name="share_error">Non è stato possibile condividere la nota.</string>
     <string name="share_chooser_title">Condividi nota</string>
     <string name="share_text_only">Solo testo</string>
     <string name="share_text_only_desc">Senza immagini, in un unico messaggio.</string>
     <string name="share_text_copied">Il testo è anche negli appunti: se l\'app invia solo le immagini, incollalo nel messaggio.</string>
+    <string name="share_several_images_warning">Con più immagini alcune app (per esempio Telegram) inviano solo le immagini e non il testo. Il testo viene anche copiato, pronto da incollare.</string>
+    <plurals name="share_include_files">
+        <item quantity="one">Invia anche il file allegato</item>
+        <item quantity="other">Invia anche i %d file allegati</item>
+    </plurals>
     <string name="share_image_label">Immagine %d</string>
     <string name="share_attachment_label">Allegato</string>
 </resources>

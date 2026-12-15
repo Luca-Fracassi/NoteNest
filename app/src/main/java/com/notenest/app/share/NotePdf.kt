@@ -34,9 +34,14 @@ import java.io.File
 
 /**
  * Lays a note out on A4 pages: formatted text, lists, to-dos, tables, images with captions and the names of
- * attached files. Links are made clickable afterwards with [PdfLinks], since Android's PDF writer can't.
+ * attached files. Links and to-do checkboxes that can be ticked are added afterwards with [PdfAnnotations],
+ * since Android's PDF writer can only draw. With [tickableBoxes] false the checkboxes are just drawn.
  */
-class NotePdf(private val imageFile: (String) -> File, private val labels: ExportLabels) {
+class NotePdf(
+    private val imageFile: (String) -> File,
+    private val labels: ExportLabels,
+    private val tickableBoxes: Boolean = true,
+) {
 
     private val pageWidth = 595
     private val pageHeight = 842
@@ -59,6 +64,7 @@ class NotePdf(private val imageFile: (String) -> File, private val labels: Expor
     private var pageIndex = -1
     private var y = margin
     private val links = mutableListOf<PdfLink>()
+    private val checkboxes = mutableListOf<PdfCheckbox>()
 
     private val canvas: Canvas get() = page!!.canvas
 
@@ -87,9 +93,16 @@ class NotePdf(private val imageFile: (String) -> File, private val labels: Expor
             }
             finishPage()
             val bytes = ByteArrayOutputStream().also { document.writeTo(it) }.toByteArray()
-            if (links.isEmpty()) return bytes
-            // Without links the PDF is still fine, so a failure here only loses them.
-            return runCatching { PdfLinks.addLinks(bytes, links, pageHeight.toFloat()) }.getOrDefault(bytes)
+            document.close()
+            if (links.isEmpty() && checkboxes.isEmpty()) return bytes
+            return try {
+                PdfAnnotations.add(bytes, links, checkboxes, pageHeight.toFloat())
+            } catch (e: Exception) {
+                // Without links the PDF is still fine; without the tickable checkboxes it has none, so it is
+                // made again with drawn ones.
+                if (checkboxes.isEmpty()) bytes
+                else NotePdf(imageFile, labels, tickableBoxes = false).render(title, blocks)
+            }
         } finally {
             document.close()
         }
@@ -239,9 +252,12 @@ class NotePdf(private val imageFile: (String) -> File, private val labels: Expor
         items.forEachIndexed { i, item ->
             if (i > 0) y += 3f
             val paint = textPaint(bodySize)
-            val run = RichRun(item.text.trim(), strike = item.checked, color = if (item.checked) mutedColor else null)
+            // A box that can be ticked in the PDF can't strike its text through, so the text stays plain.
+            val done = item.checked && !tickableBoxes
+            val run = RichRun(item.text.trim(), strike = done, color = if (done) mutedColor else null)
             drawLayout(layout(spanned(listOf(run)), paint, contentWidth - indent), margin + indent) { c, baseline ->
-                drawCheckbox(c, margin + 1f, baseline - 9f, item.checked)
+                if (tickableBoxes) checkboxes += PdfCheckbox(pageIndex, margin + 1f, baseline - 9f, 10f, item.checked)
+                else drawCheckbox(c, margin + 1f, baseline - 9f, item.checked)
             }
         }
     }

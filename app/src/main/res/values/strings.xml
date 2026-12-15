@@ -252,13 +252,18 @@
     <string name="share_text_images">Text and images</string>
     <string name="share_text_images_desc">For messages, email and other apps. Images are attached; attached files are listed by name.</string>
     <string name="share_pdf">PDF</string>
-    <string name="share_pdf_desc">A document with the note laid out on pages, images included and clickable links.</string>
+    <string name="share_pdf_desc">A document with the note laid out on pages, images included, clickable links and to-dos that can be ticked.</string>
     <string name="share_preparing">Preparing…</string>
     <string name="share_error">The note couldn\'t be shared.</string>
     <string name="share_chooser_title">Share note</string>
     <string name="share_text_only">Text only</string>
     <string name="share_text_only_desc">Without images, as one message.</string>
     <string name="share_text_copied">The text is also on the clipboard: if the app sends only the images, paste it into the message.</string>
+    <string name="share_several_images_warning">With several images, some apps (Telegram, for one) send only the images and not the text. The text is also copied, ready to paste.</string>
+    <plurals name="share_include_files">
+        <item quantity="one">Also send the attached file</item>
+        <item quantity="other">Also send the %d attached files</item>
+    </plurals>
     <string name="share_image_label">Image %d</string>
     <string name="share_attachment_label">Attachment</string>
 </resources>

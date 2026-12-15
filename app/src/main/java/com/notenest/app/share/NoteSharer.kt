@@ -9,6 +9,7 @@ import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import com.notenest.app.R
 import com.notenest.app.model.Block
+import com.notenest.app.model.FileBlock
 import com.notenest.app.model.ImageBlock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -65,16 +66,46 @@ class NoteSharer(private val context: Context, private val attachment: (String) 
     }
 
     /** A paginated PDF with images, formatting and clickable links. */
-    suspend fun sharePdf(title: String, blocks: List<Block>) {
-        val file = withContext(Dispatchers.Default) {
+    suspend fun sharePdf(title: String, blocks: List<Block>, withFiles: Boolean = false) {
+        val dir = freshDir()
+        val pdf = withContext(Dispatchers.Default) {
             val bytes = NotePdf(attachment, labels).render(title, blocks)
-            File(freshDir(), fileName(title, null) + ".pdf").apply { writeBytes(bytes) }
+            File(dir, fileName(title, null) + ".pdf").apply { writeBytes(bytes) }
         }
-        val uri = uriFor(file)
-        val intent = Intent(Intent.ACTION_SEND).setType("application/pdf")
-            .putExtra(Intent.EXTRA_STREAM, uri)
+        // The note's attached files go along with the PDF, under their own names.
+        val files = if (!withFiles) emptyList() else withContext(Dispatchers.IO) {
+            val used = mutableSetOf(pdf.name.lowercase())
+            blocks.filterIsInstance<FileBlock>().mapNotNull { block ->
+                val source = attachment(block.path)
+                if (!source.exists()) return@mapNotNull null
+                val target = File(dir, uniqueName(block.name, used))
+                source.copyTo(target, overwrite = true)
+                target to block.mimeType
+            }
+        }
+        val uris = listOf(uriFor(pdf)) + files.map { uriFor(it.first) }
+        val types = (listOf("application/pdf") + files.map { it.second }).distinct()
+        val intent = if (uris.size == 1) {
+            Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uris[0])
+        } else {
+            val type = types.singleOrNull()
+                ?: types.map { it.substringBefore('/') }.distinct().singleOrNull()?.let { "$it/*" }
+                ?: "*/*"
+            Intent(Intent.ACTION_SEND_MULTIPLE).setType(type).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+        }
         if (title.isNotBlank()) intent.putExtra(Intent.EXTRA_SUBJECT, title.trim())
-        launch(intent, listOf(uri), title)
+        launch(intent, uris, title)
+    }
+
+    /** A safe file name, made different from those already [used] ("brief (2).pdf"). */
+    private fun uniqueName(name: String, used: MutableSet<String>): String {
+        val clean = name.replace(Regex("""[\\/:*?"<>|\n\r\t]"""), "_").trim().take(100).ifEmpty { "file" }
+        val base = clean.substringBeforeLast('.', clean)
+        val extension = clean.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
+        var candidate = clean
+        var n = 2
+        while (!used.add(candidate.lowercase())) candidate = "$base (${n++})$extension"
+        return candidate
     }
 
     private fun launch(intent: Intent, uris: List<Uri>, title: String) {

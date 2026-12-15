@@ -11,7 +11,8 @@ import com.notenest.app.model.TextBlock
 import com.notenest.app.share.ExportLabels
 import com.notenest.app.share.NoteExport
 import com.notenest.app.share.PdfLink
-import com.notenest.app.share.PdfLinks
+import com.notenest.app.share.PdfAnnotations
+import com.notenest.app.share.PdfCheckbox
 import com.notenest.app.share.RichHtml
 import com.notenest.app.share.RichRun
 import org.junit.Assert.assertEquals
@@ -68,19 +69,26 @@ class ShareExportTest {
     }
 
     @Test
-    fun addsClickableLinksToASkiaPdf() {
+    fun addsLinksAndTickableCheckboxesToASkiaPdf() {
         val original = javaClass.classLoader!!.getResourceAsStream("skia-sample.pdf")!!.readBytes()
         val links = listOf(
             PdfLink(page = 0, left = 50f, top = 100f, right = 200f, bottom = 115f, url = "https://example.com/brief"),
             PdfLink(page = 0, left = 50f, top = 120f, right = 120f, bottom = 135f, url = "https://example.com/perché"),
             PdfLink(page = 11, left = 50f, top = 700f, right = 300f, bottom = 714f, url = "https://example.org"),
         )
-        val result = PdfLinks.addLinks(original, links, pageHeight = 842.88f)
+        val boxes = listOf(
+            PdfCheckbox(page = 0, left = 48f, top = 200f, size = 10f, checked = true),
+            PdfCheckbox(page = 0, left = 48f, top = 220f, size = 10f, checked = false),
+            PdfCheckbox(page = 3, left = 48f, top = 60f, size = 10f, checked = false),
+        )
+        val result = PdfAnnotations.add(original, links, boxes, pageHeight = 842.88f)
         // The original bytes are untouched; the update is appended.
         assertTrue(result.copyOf(original.size).contentEquals(original))
         val tail = String(result, original.size, result.size - original.size, Charsets.ISO_8859_1)
         assertTrue(tail.contains("/Subtype /Link"))
         assertTrue(tail.contains("/Prev "))
+        assertTrue(tail.contains("/AcroForm <</Fields ["))
+        assertEquals(3, Regex("/Subtype /Widget").findAll(tail).count())
         // For an external check (pypdf) when run by hand.
         File("build/test-out").mkdirs()
         File("build/test-out/links.pdf").writeBytes(result)

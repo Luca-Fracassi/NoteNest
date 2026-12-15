@@ -3,15 +3,22 @@ package com.notenest.app.share
 /** A clickable area of a PDF page, in points from the top-left corner of the page. */
 data class PdfLink(val page: Int, val left: Float, val top: Float, val right: Float, val bottom: Float, val url: String)
 
-/**
- * Adds clickable links to a PDF made by Android's PdfDocument (which can draw text but not links),
- * as a standard incremental update: link annotations and new versions of the pages that hold them
- * are appended, with their own cross-reference section. The original bytes are left untouched.
- */
-object PdfLinks {
+/** A to-do checkbox that can be ticked in the PDF viewer; [left]/[top] in points from the top-left corner. */
+data class PdfCheckbox(val page: Int, val left: Float, val top: Float, val size: Float, val checked: Boolean)
 
-    fun addLinks(pdf: ByteArray, links: List<PdfLink>, pageHeight: Float): ByteArray {
-        if (links.isEmpty()) return pdf
+/**
+ * Adds what Android's PdfDocument can't write (it only draws) to the PDFs it makes: clickable links
+ * and to-do checkboxes that can be ticked (form fields). It is a standard incremental update: the
+ * annotations, the new versions of the pages that hold them and of the document catalog (for the form)
+ * are appended with their own cross-reference section; the original bytes are left untouched.
+ */
+object PdfAnnotations {
+
+    /** Grey of the checkboxes, as in the app's other PDF details (RGB 0–1). */
+    private const val BOX_COLOR = "0.4 0.431 0.471"
+
+    fun add(pdf: ByteArray, links: List<PdfLink>, checkboxes: List<PdfCheckbox>, pageHeight: Float): ByteArray {
+        if (links.isEmpty() && checkboxes.isEmpty()) return pdf
         val text = String(pdf, Charsets.ISO_8859_1) // one char per byte: offsets stay byte offsets
         val startXref = Regex("startxref\\s+(\\d+)\\s+%%EOF\\s*$").find(text)?.groupValues?.get(1)?.toInt()
             ?: error("startxref not found")
@@ -45,22 +52,61 @@ object PdfLinks {
         val newOffsets = sortedMapOf<Int, Int>()
         var next = size
         out.append('\n')
-        for ((pageIndex, pageLinks) in links.groupBy { it.page }) {
+        fun startObject(): Int {
+            val num = next++
+            newOffsets[num] = pdf.size + out.length
+            out.append("$num 0 obj\n")
+            return num
+        }
+        fun rect(left: Float, top: Float, right: Float, bottom: Float) =
+            "[${fmt(left)} ${fmt(pageHeight - bottom)} ${fmt(right)} ${fmt(pageHeight - top)}]"
+
+        // Looks of a checkbox, ticked and not, shared by all of them (drawn in a 10 × 10 box, scaled to each).
+        var boxOn = 0
+        var boxOff = 0
+        if (checkboxes.isNotEmpty()) {
+            val on = "q $BOX_COLOR rg 0 0 10 10 re f 1 1 1 RG 1.6 w 1 J 1 j 2.2 4.8 m 4.3 2.6 l 7.9 7.2 l S Q"
+            val off = "q 1 1 1 rg 0 0 10 10 re f $BOX_COLOR RG 1 w 0.5 0.5 9 9 re S Q"
+            boxOn = startObject()
+            out.append("<</Type /XObject /Subtype /Form /BBox [0 0 10 10] /Length ${on.length}>>\nstream\n$on\nendstream\nendobj\n")
+            boxOff = startObject()
+            out.append("<</Type /XObject /Subtype /Form /BBox [0 0 10 10] /Length ${off.length}>>\nstream\n$off\nendstream\nendobj\n")
+        }
+
+        val fields = mutableListOf<Int>()
+        val pageIndexes = (links.map { it.page } + checkboxes.map { it.page }).distinct().sorted()
+        for (pageIndex in pageIndexes) {
             val page = pages.getOrNull(pageIndex) ?: continue
-            val annots = pageLinks.map { link ->
-                val num = next++
-                newOffsets[num] = pdf.size + out.length
-                out.append("$num 0 obj\n<</Type /Annot /Subtype /Link /Border [0 0 0] /Rect [")
-                    .append(fmt(link.left)).append(' ').append(fmt(pageHeight - link.bottom)).append(' ')
-                    .append(fmt(link.right)).append(' ').append(fmt(pageHeight - link.top))
-                    .append("] /A <</Type /Action /S /URI /URI <").append(hex(asciiUrl(link.url))).append(">>>>>\nendobj\n")
-                num
+            val annots = mutableListOf<Int>()
+            for (link in links.filter { it.page == pageIndex }) {
+                annots += startObject()
+                out.append("<</Type /Annot /Subtype /Link /Border [0 0 0] /Rect ")
+                    .append(rect(link.left, link.top, link.right, link.bottom))
+                    .append(" /A <</Type /Action /S /URI /URI <").append(hex(asciiUrl(link.url))).append(">>>>>\nendobj\n")
+            }
+            for (box in checkboxes.filter { it.page == pageIndex }) {
+                val num = startObject()
+                annots += num
+                fields += num
+                val state = if (box.checked) "/Yes" else "/Off"
+                // A checkbox field and its widget in one object; /F 4 = printed.
+                out.append("<</Type /Annot /Subtype /Widget /FT /Btn /T (todo${fields.size}) /F 4 /P $page 0 R")
+                    .append(" /Rect ").append(rect(box.left, box.top, box.left + box.size, box.top + box.size))
+                    .append(" /V $state /AS $state /MK <</CA (4)>> /AP <</N <</Yes $boxOn 0 R /Off $boxOff 0 R>>>>>>\nendobj\n")
             }
             val body = objectBody(page)
             require(body.startsWith("<<") && "/Annots" !in body) { "unexpected page object" }
             newOffsets[page] = pdf.size + out.length
             out.append("$page 0 obj\n<</Annots [").append(annots.joinToString(" ") { "$it 0 R" }).append("] ")
                 .append(body.removePrefix("<<").trimStart()).append("\nendobj\n")
+        }
+        if (fields.isNotEmpty()) {
+            // The form: the catalog gets the list of fields.
+            val catalog = objectBody(root)
+            require(catalog.startsWith("<<") && "/AcroForm" !in catalog) { "unexpected catalog" }
+            newOffsets[root] = pdf.size + out.length
+            out.append("$root 0 obj\n<</AcroForm <</Fields [").append(fields.joinToString(" ") { "$it 0 R" }).append("]>> ")
+                .append(catalog.removePrefix("<<").trimStart()).append("\nendobj\n")
         }
         val xrefAt = pdf.size + out.length
         out.append("xref\n")
