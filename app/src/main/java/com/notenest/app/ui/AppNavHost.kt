@@ -12,6 +12,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.notenest.app.ui.browser.BrowserScreen
 import com.notenest.app.ui.note.NoteScreen
+import com.notenest.app.ui.search.SearchScreen
 import com.notenest.app.ui.settings.SettingsScreen
 import com.notenest.app.ui.tags.TagsScreen
 
@@ -20,6 +21,7 @@ private object Routes {
     const val NOTE = "note/{noteId}?edit={edit}"
     const val TAGS = "tags"
     const val SETTINGS = "settings"
+    const val SEARCH = "search"
     fun note(id: Long, edit: Boolean = false) = "note/$id?edit=$edit"
 }
 
@@ -33,6 +35,13 @@ fun AppNavHost(noteToOpen: Long?, onNoteOpened: () -> Unit) {
                 onOpenNote = { id, edit -> nav.navigate(Routes.note(id, edit)) },
                 onOpenTags = { nav.navigate(Routes.TAGS) },
                 onOpenSettings = { nav.navigate(Routes.SETTINGS) },
+                onOpenSearch = { nav.navigate(Routes.SEARCH) },
+            )
+        }
+        composable(Routes.SEARCH) { entry ->
+            SearchScreen(
+                onBack = { nav.popIfResumed(entry) },
+                onOpenNote = { id -> nav.navigate(Routes.note(id)) },
             )
         }
         composable(

@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.outlined.Settings
@@ -66,6 +67,7 @@ fun BrowserScreen(
     onOpenNote: (id: Long, edit: Boolean) -> Unit,
     onOpenTags: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenSearch: () -> Unit,
     vm: BrowserViewModel = viewModel(factory = AppViewModels.Factory),
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
@@ -101,6 +103,9 @@ fun BrowserScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onOpenSearch) {
+                        Icon(Icons.Filled.Search, stringResource(R.string.search))
+                    }
                     if (state.viewMode == ViewMode.TREE) {
                         IconButton(onClick = { vm.setViewMode(ViewMode.GRID) }) {
                             Icon(Icons.Filled.GridView, stringResource(R.string.view_grid))

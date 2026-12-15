@@ -247,4 +247,17 @@
         <item quantity="other">%1$d eventi spostati in %2$s</item>
     </plurals>
     <string name="calendar_change_hint">Il calendario vale per tutti i promemoria: gli eventi già creati vengono spostati lì.</string>
+    <string name="event_duration">Durata dell\'evento</string>
+    <string name="event_all_day">Tutto il giorno</string>
+    <string name="event_custom">Personalizzata</string>
+    <string name="search">Cerca</string>
+    <string name="search_hint">Cerca nelle note</string>
+    <string name="search_clear">Cancella</string>
+    <string name="search_intro">Cerca in titoli, testo, elenchi, tabelle, didascalie delle immagini e nomi degli allegati.</string>
+    <string name="search_none">Nessuna nota contiene «%1$s».</string>
+    <plurals name="search_results">
+        <item quantity="one">%d nota</item>
+        <item quantity="many">%d note</item>
+        <item quantity="other">%d note</item>
+    </plurals>
 </resources>

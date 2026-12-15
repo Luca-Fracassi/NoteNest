@@ -83,9 +83,9 @@ object RecurrenceCalc {
 
 /**
  * The same rule as an iCalendar RRULE (RFC 5545), for calendar events; null for a one-time reminder.
- * [start] is the first occurrence, in [zone].
+ * [start] is the first occurrence, in [zone]. For an [allDay] event, the end date is a plain date.
  */
-fun Recurrence.toRRule(start: LocalDateTime, zone: ZoneId): String? {
+fun Recurrence.toRRule(start: LocalDateTime, zone: ZoneId, allDay: Boolean = false): String? {
     if (type == RepeatType.NONE) return null
     val parts = mutableListOf<String>()
     val n = interval.coerceAtLeast(1)
@@ -115,6 +115,10 @@ fun Recurrence.toRRule(start: LocalDateTime, zone: ZoneId): String? {
         RepeatEnd.NEVER -> Unit
         RepeatEnd.AFTER_COUNT -> parts += "COUNT=${count.coerceAtLeast(1)}"
         RepeatEnd.UNTIL -> until?.let { day ->
+            if (allDay) {
+                parts += "UNTIL=" + java.time.format.DateTimeFormatter.BASIC_ISO_DATE.format(day)
+                return@let
+            }
             val lastMoment = day.atTime(23, 59, 59).atZone(zone).withZoneSameInstant(java.time.ZoneOffset.UTC)
             parts += "UNTIL=" + java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").format(lastMoment)
         }

@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.notenest.app.NoteNestApp
 import com.notenest.app.ui.browser.BrowserViewModel
 import com.notenest.app.ui.note.NoteViewModel
+import com.notenest.app.ui.search.SearchViewModel
 import com.notenest.app.ui.tags.TagsViewModel
 
 object AppViewModels {
@@ -18,6 +19,7 @@ object AppViewModels {
         }
         initializer { NoteViewModel(app().container, createSavedStateHandle()) }
         initializer { TagsViewModel(app().container.repository) }
+        initializer { SearchViewModel(app().container.repository) }
     }
 
     private fun CreationExtras.app(): NoteNestApp = this[APPLICATION_KEY] as NoteNestApp

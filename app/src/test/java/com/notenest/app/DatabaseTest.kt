@@ -10,6 +10,7 @@ import com.notenest.app.data.AttachmentStorage
 import com.notenest.app.calendar.CalendarSync
 import com.notenest.app.data.MIGRATION_1_2
 import com.notenest.app.data.MIGRATION_2_3
+import com.notenest.app.data.MIGRATION_3_4
 import com.notenest.app.model.BlockCodec
 import com.notenest.app.model.TextBlock
 import com.notenest.app.data.NoteEntity
@@ -76,7 +77,7 @@ class DatabaseTest {
 
     private fun open(): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .allowMainThreadQueries()
             .build()
             .also { db = it }
@@ -312,4 +313,57 @@ class DatabaseTest {
     }
 
     private fun packageNameOf() = context.packageName
+
+    @Test
+    fun migrationFromVersion3GivesRemindersADefaultEventLength() = runBlocking {
+        val future = System.currentTimeMillis() + 86_400_000L
+        createVersion(3) { sql ->
+            sql.execSQL("INSERT INTO notes (id, title, folderId, content, createdAt, updatedAt, reminderAt) VALUES (1, 'Dentista', NULL, '[]', 0, 0, NULL)")
+            sql.execSQL(
+                "INSERT INTO reminders (id, noteId, startAt, message, repeatType, repeatInterval, weekDays, repeatEnd, endCount, endEpochDay, nextAt, inCalendar, calendarEventId) " +
+                    "VALUES (3, 1, $future, NULL, 'NONE', 1, 0, 'NEVER', 1, NULL, $future, 1, 55)"
+            )
+        }
+        val r = open().reminderDao().get(3)!!
+        assertEquals(30, r.eventMinutes)
+        assertEquals(false, r.eventAllDay)
+        assertEquals(55L, r.calendarEventId)
+    }
+
+    @Test
+    fun calendarEventsHaveTheChosenLength() = runBlocking {
+        shadowOf(context as android.app.Application).grantPermissions(*CalendarSync.PERMISSIONS)
+        val provider = org.robolectric.Robolectric.buildContentProvider(FakeCalendarProvider::class.java)
+            .create(android.provider.CalendarContract.AUTHORITY).get()
+        createVersion1 { }
+        val database = open()
+        val repo = repository(database)
+        calendarId = 1L
+        val noteId = repo.createNote(null, "Esame")
+        val start = System.currentTimeMillis() + 86_400_000L
+
+        // A 90-minute event.
+        val timed = repo.saveReminder(ReminderEntity(noteId = noteId, startAt = start, inCalendar = true, eventMinutes = 90))
+        val timedEvent = provider.events.getValue(database.reminderDao().get(timed)!!.calendarEventId!!)
+        assertEquals(start + 90 * 60_000L, timedEvent.getAsLong(android.provider.CalendarContract.Events.DTEND))
+        assertEquals(0, timedEvent.getAsInteger(android.provider.CalendarContract.Events.ALL_DAY))
+
+        // A deadline over the whole day: from midnight UTC of its date, one day long.
+        val allDay = repo.saveReminder(ReminderEntity(noteId = noteId, startAt = start, inCalendar = true, eventAllDay = true))
+        val dayEvent = provider.events.getValue(database.reminderDao().get(allDay)!!.calendarEventId!!)
+        val dayStart = java.time.Instant.ofEpochMilli(start).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+            .atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+        assertEquals(1, dayEvent.getAsInteger(android.provider.CalendarContract.Events.ALL_DAY))
+        assertEquals(dayStart, dayEvent.getAsLong(android.provider.CalendarContract.Events.DTSTART))
+        assertEquals(dayStart + 86_400_000L, dayEvent.getAsLong(android.provider.CalendarContract.Events.DTEND))
+        assertEquals("UTC", dayEvent.getAsString(android.provider.CalendarContract.Events.EVENT_TIMEZONE))
+
+        // Repeating events have a duration instead of an end.
+        val weekly = repo.saveReminder(
+            ReminderEntity(noteId = noteId, startAt = start, inCalendar = true, eventMinutes = 45, repeatType = RepeatType.WEEKLY)
+        )
+        val weeklyEvent = provider.events.getValue(database.reminderDao().get(weekly)!!.calendarEventId!!)
+        assertEquals("PT45M", weeklyEvent.getAsString(android.provider.CalendarContract.Events.DURATION))
+        assertNull(weeklyEvent.getAsLong(android.provider.CalendarContract.Events.DTEND))
+    }
 }

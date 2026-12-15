@@ -92,7 +92,15 @@ data class ReminderEntity(
     @ColumnInfo(defaultValue = "0") val inCalendar: Boolean = false,
     /** Id of that event in the device calendar, once created. */
     val calendarEventId: Long? = null,
+    /** Length of the calendar event, in minutes (ignored for all-day events). */
+    @ColumnInfo(defaultValue = "30") val eventMinutes: Int = DEFAULT_EVENT_MINUTES,
+    /** Whether the calendar event takes the whole day (e.g. a deadline). */
+    @ColumnInfo(defaultValue = "0") val eventAllDay: Boolean = false,
 ) {
+    companion object {
+        const val DEFAULT_EVENT_MINUTES = 30
+    }
+
     val recurrence: Recurrence
         get() = Recurrence(
             type = repeatType,

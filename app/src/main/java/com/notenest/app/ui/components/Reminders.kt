@@ -208,7 +208,10 @@ fun NoteRemindersDialog(
                             val lines = listOfNotNull(
                                 summary,
                                 message?.let { "“$it”" },
-                                if (r.inCalendar) stringResource(R.string.calendar_in) else null,
+                                if (r.inCalendar) {
+                                    stringResource(R.string.calendar_in) + " · " +
+                                        if (r.eventAllDay) stringResource(R.string.event_all_day) else formatDuration(r.eventMinutes)
+                                } else null,
                             )
                             if (lines.isNotEmpty()) Text(lines.joinToString("\n"), maxLines = 3, overflow = TextOverflow.Ellipsis)
                         },
@@ -251,6 +254,16 @@ fun NoteRemindersDialog(
 
 private class EditorTarget(val reminder: ReminderEntity?)
 
+/** Event lengths offered as chips, in minutes. */
+private val DurationPresets = listOf(15, 30, 60, 120)
+
+/** "15 min", "1 h", "1 h 30 min". */
+fun formatDuration(minutes: Int): String = when {
+    minutes < 60 -> "$minutes min"
+    minutes % 60 == 0 -> "${minutes / 60} h"
+    else -> "${minutes / 60} h ${minutes % 60} min"
+}
+
 // --- Editor -----------------------------------------------------------------------------
 
 private enum class PickerKind { DATE, TIME, UNTIL }
@@ -281,6 +294,11 @@ fun ReminderEditor(
     var until by remember { mutableStateOf(initial?.endEpochDay?.let(LocalDate::ofEpochDay) ?: startInit.toLocalDate().plusMonths(3)) }
     var picker by remember { mutableStateOf<PickerKind?>(null) }
     var inCalendar by remember { mutableStateOf(initial?.inCalendar ?: false) }
+    var eventAllDay by remember { mutableStateOf(initial?.eventAllDay ?: false) }
+    var eventMinutes by remember { mutableIntStateOf(initial?.eventMinutes ?: ReminderEntity.DEFAULT_EVENT_MINUTES) }
+    var customDuration by remember { mutableStateOf(initial != null && !initial.eventAllDay && initial.eventMinutes !in DurationPresets) }
+    var hoursText by remember { mutableStateOf((eventMinutes / 60).toString()) }
+    var minutesText by remember { mutableStateOf((eventMinutes % 60).toString()) }
     val calendarAccess = rememberCalendarAccess()
     var canExact by remember { mutableStateOf(canScheduleExactAlarms(context)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { canExact = canScheduleExactAlarms(context) }
@@ -316,6 +334,8 @@ fun ReminderEditor(
         endEpochDay = if (rule.end == RepeatEnd.UNTIL) until.toEpochDay() else null,
         inCalendar = inCalendar,
         calendarEventId = initial?.calendarEventId,
+        eventMinutes = eventMinutes.coerceAtLeast(1),
+        eventAllDay = eventAllDay,
     )
 
     FullScreenPanel(onBack = onDismiss) {
@@ -381,6 +401,47 @@ fun ReminderEditor(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        // Length of the calendar event.
+                        Text(stringResource(R.string.event_duration), style = MaterialTheme.typography.bodyMedium)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DurationPresets.forEach { m ->
+                                FilterChip(
+                                    selected = !eventAllDay && !customDuration && eventMinutes == m,
+                                    onClick = {
+                                        eventAllDay = false
+                                        customDuration = false
+                                        eventMinutes = m
+                                        hoursText = (m / 60).toString()
+                                        minutesText = (m % 60).toString()
+                                    },
+                                    label = { Text(formatDuration(m)) },
+                                )
+                            }
+                            FilterChip(
+                                selected = eventAllDay,
+                                onClick = { eventAllDay = true; customDuration = false },
+                                label = { Text(stringResource(R.string.event_all_day)) },
+                            )
+                            FilterChip(
+                                selected = customDuration && !eventAllDay,
+                                onClick = { eventAllDay = false; customDuration = true },
+                                label = { Text(stringResource(R.string.event_custom)) },
+                            )
+                        }
+                        if (customDuration && !eventAllDay) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                NumberField(hoursText, { v ->
+                                    hoursText = v
+                                    eventMinutes = (v.toIntOrNull() ?: 0) * 60 + (minutesText.toIntOrNull() ?: 0)
+                                })
+                                Text("h")
+                                NumberField(minutesText, { v ->
+                                    minutesText = v
+                                    eventMinutes = (hoursText.toIntOrNull() ?: 0) * 60 + (v.toIntOrNull() ?: 0)
+                                })
+                                Text("min")
+                            }
+                        }
                     }
                     if (calendarAccess.permissionDenied) {
                         Text(stringResource(R.string.calendar_permission_denied), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)

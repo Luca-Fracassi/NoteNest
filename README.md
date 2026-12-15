@@ -24,7 +24,8 @@ App Android per scrivere e organizzare note in cartelle e sottocartelle, come un
   - Nelle tabelle ogni riga e colonna ha una maniglia: toccala per inserire una riga/colonna prima o dopo, spostarla o eliminarla; trascinala per spostarla in un altro punto.
   - Negli elenchi, Invio crea una nuova voce. Invio su una voce vuota esce dall'elenco.
 - **Tag** con nome e colore scelto dall'utente. Si gestiscono da "Gestisci tag" (con il numero di note che usano ciascun tag) o direttamente da una nota. Eliminare un tag usato da qualche nota chiede conferma.
-- **Promemoria**: una nota può averne più di uno, ognuno con data, ora e un testo della notifica facoltativo (se vuoto si usa l'inizio della nota). Possono ripetersi ogni N giorni, settimane (scegliendo i giorni), mesi o anni, per sempre, per un certo numero di volte o fino a una data; l'editor mostra le prossime date. Toccando la notifica si apre la nota. Ogni promemoria può essere aggiunto anche al calendario del telefono (per esempio quello dell'account Google, che Android sincronizza con Google Calendar), con la stessa ripetizione; l'evento viene aggiornato o eliminato insieme al promemoria. L'app scrive solo gli eventi che crea e chiede il permesso del calendario solo quando attivi l'opzione. I promemoria vengono riprogrammati dopo un riavvio del telefono (quelli persi nel frattempo arrivano subito).
+- **Promemoria**: una nota può averne più di uno, ognuno con data, ora e un testo della notifica facoltativo (se vuoto si usa l'inizio della nota). Possono ripetersi ogni N giorni, settimane (scegliendo i giorni), mesi o anni, per sempre, per un certo numero di volte o fino a una data; l'editor mostra le prossime date. Toccando la notifica si apre la nota. Ogni promemoria può essere aggiunto anche al calendario del telefono (per esempio quello dell'account Google, che Android sincronizza con Google Calendar), con la stessa ripetizione e la durata scelta (15 min, 30 min, 1 h, 2 h, personalizzata o tutto il giorno); l'evento viene aggiornato o eliminato insieme al promemoria. L'app scrive solo gli eventi che crea e chiede il permesso del calendario solo quando attivi l'opzione. I promemoria vengono riprogrammati dopo un riavvio del telefono (quelli persi nel frattempo arrivano subito).
+- **Ricerca** in tutte le note (icona a lente nella schermata principale): titoli, testo, elenchi, cose da fare, tabelle, didascalie delle immagini e nomi degli allegati. Ignora maiuscole e accenti; con più parole trova le note che le contengono tutte. I risultati mostrano la cartella, i tag e un estratto con le parole evidenziate.
 - **Tema chiaro e scuro**: segue il sistema oppure si sceglie nelle Impostazioni.
 - **Lingue**: inglese (predefinita) e italiano. Si seguono le impostazioni di sistema, oppure si sceglie la lingua nelle Impostazioni dell'app.
 - Le modifiche si salvano da sole. Una nota nuova lasciata vuota viene scartata.
@@ -43,8 +44,9 @@ Il progetto contiene la propria chiave di debug (`app/debug.keystore`, password 
 
 `./gradlew testDebugUnitTest` esegue, senza emulatore:
 - `RecurrenceTest`: le regole di ripetizione dei promemoria (es. ogni lunedì, il giorno 5 per 3 mesi, il 31 nei mesi corti, cambio dell'ora legale);
-- `DatabaseTest` (Robolectric): le migrazioni del database dalle versioni 1 e 2, la pianificazione e ripetizione dei promemoria, la cronologia delle versioni, le eliminazioni a cascata;
-- `UndoAndCalendarRuleTest`: Annulla/Ripeti e la conversione delle ripetizioni nel formato dei calendari (RRULE).
+- `DatabaseTest` (Robolectric): le migrazioni del database dalle versioni 1, 2 e 3, la durata degli eventi nel calendario, la pianificazione e ripetizione dei promemoria, la cronologia delle versioni, le eliminazioni a cascata;
+- `UndoAndCalendarRuleTest`: Annulla/Ripeti e la conversione delle ripetizioni nel formato dei calendari (RRULE);
+- `SearchTest`: la ricerca (tutti i tipi di testo, accenti, più parole, estratti).
 
 ## Tecnologie
 

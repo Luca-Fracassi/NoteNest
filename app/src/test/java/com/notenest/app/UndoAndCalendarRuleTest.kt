@@ -75,4 +75,13 @@ class UndoAndCalendarRuleTest {
                 .toRRule(start("2026-12-14T07:00"), rome),
         )
     }
+
+    @Test
+    fun allDayRruleEndsOnADate() {
+        assertEquals(
+            "FREQ=DAILY;UNTIL=20261220",
+            Recurrence(RepeatType.DAILY, end = RepeatEnd.UNTIL, until = LocalDate.parse("2026-12-20"))
+                .toRRule(start("2026-12-14T07:00"), rome, allDay = true),
+        )
+    }
 }
