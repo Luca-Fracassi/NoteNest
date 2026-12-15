@@ -256,6 +256,9 @@
     <string name="share_preparing">Preparing…</string>
     <string name="share_error">The note couldn\'t be shared.</string>
     <string name="share_chooser_title">Share note</string>
+    <string name="share_text_only">Text only</string>
+    <string name="share_text_only_desc">Without images, as one message.</string>
+    <string name="share_text_copied">The text is also on the clipboard: if the app sends only the images, paste it into the message.</string>
     <string name="share_image_label">Image %d</string>
     <string name="share_attachment_label">Attachment</string>
 </resources>

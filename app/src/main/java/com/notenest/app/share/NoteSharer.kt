@@ -1,6 +1,7 @@
 package com.notenest.app.share
 
 import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -24,12 +25,16 @@ class NoteSharer(private val context: Context, private val attachment: (String) 
         attachment = context.getString(R.string.share_attachment_label),
     )
 
-    /** Text (with links as "text: address") plus the note's images, in the order they appear. */
-    suspend fun shareText(title: String, blocks: List<Block>) {
+    /**
+     * Text (with links as "text: address") plus, with [withImages], the note's images in the order they
+     * appear. Some apps (Telegram with several images, for one) keep only the images: so when images are
+     * sent, the text is also copied to the clipboard, ready to paste. Returns whether it was.
+     */
+    suspend fun shareText(title: String, blocks: List<Block>, withImages: Boolean = true): Boolean {
         val text = NoteExport.text(title, blocks, labels)
         val html = NoteExport.html(title, blocks, labels)
         val dir = freshDir()
-        val images = withContext(Dispatchers.IO) {
+        val images = if (!withImages) emptyList() else withContext(Dispatchers.IO) {
             blocks.filterIsInstance<ImageBlock>().mapIndexedNotNull { i, image ->
                 val source = attachment(image.path)
                 if (!source.exists()) return@mapIndexedNotNull null
@@ -50,7 +55,13 @@ class NoteSharer(private val context: Context, private val attachment: (String) 
         intent.putExtra(Intent.EXTRA_TEXT, text)
             .putExtra(Intent.EXTRA_HTML_TEXT, html)
         if (title.isNotBlank()) intent.putExtra(Intent.EXTRA_SUBJECT, title.trim())
+        val copied = uris.isNotEmpty() && text.isNotBlank()
+        if (copied) {
+            val clipboard = context.getSystemService(ClipboardManager::class.java)
+            clipboard?.setPrimaryClip(ClipData.newPlainText(title.ifBlank { "NoteNest" }, text))
+        }
         launch(intent, uris, title)
+        return copied
     }
 
     /** A paginated PDF with images, formatting and clickable links. */

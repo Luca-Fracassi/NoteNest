@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -33,12 +34,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.notenest.app.R
 import com.notenest.app.model.Block
+import com.notenest.app.model.ImageBlock
 import com.notenest.app.share.NoteSharer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.io.File
 
-private enum class ShareMode { TEXT, PDF }
+private enum class ShareMode { TEXT, TEXT_ONLY, PDF }
 
 /** "Share as": text and images (first, the usual choice) or PDF; then the system chooser opens. */
 @Composable
@@ -47,6 +49,7 @@ fun ShareNoteDialog(title: String, blocks: List<Block>, fileFor: (String) -> Fil
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf<ShareMode?>(null) }
     val sharer = remember(context) { NoteSharer(context, fileFor) }
+    val hasImages = remember(blocks) { blocks.any { it is ImageBlock } }
 
     fun share(mode: ShareMode) {
         if (busy != null) return
@@ -54,7 +57,10 @@ fun ShareNoteDialog(title: String, blocks: List<Block>, fileFor: (String) -> Fil
         scope.launch {
             try {
                 when (mode) {
-                    ShareMode.TEXT -> sharer.shareText(title, blocks)
+                    ShareMode.TEXT -> if (sharer.shareText(title, blocks)) {
+                        Toast.makeText(context, R.string.share_text_copied, Toast.LENGTH_LONG).show()
+                    }
+                    ShareMode.TEXT_ONLY -> sharer.shareText(title, blocks, withImages = false)
                     ShareMode.PDF -> sharer.sharePdf(title, blocks)
                 }
             } catch (e: CancellationException) {
@@ -73,6 +79,9 @@ fun ShareNoteDialog(title: String, blocks: List<Block>, fileFor: (String) -> Fil
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ShareOption(Icons.AutoMirrored.Outlined.Notes, R.string.share_text_images, R.string.share_text_images_desc, busy == ShareMode.TEXT, busy == null) { share(ShareMode.TEXT) }
+                if (hasImages) {
+                    ShareOption(Icons.Outlined.TextFields, R.string.share_text_only, R.string.share_text_only_desc, busy == ShareMode.TEXT_ONLY, busy == null) { share(ShareMode.TEXT_ONLY) }
+                }
                 ShareOption(Icons.Outlined.PictureAsPdf, R.string.share_pdf, R.string.share_pdf_desc, busy == ShareMode.PDF, busy == null) { share(ShareMode.PDF) }
             }
         },

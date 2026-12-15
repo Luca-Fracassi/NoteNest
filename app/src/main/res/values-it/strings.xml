@@ -265,6 +265,9 @@
     <string name="share_preparing">Preparazione…</string>
     <string name="share_error">Non è stato possibile condividere la nota.</string>
     <string name="share_chooser_title">Condividi nota</string>
+    <string name="share_text_only">Solo testo</string>
+    <string name="share_text_only_desc">Senza immagini, in un unico messaggio.</string>
+    <string name="share_text_copied">Il testo è anche negli appunti: se l\'app invia solo le immagini, incollalo nel messaggio.</string>
     <string name="share_image_label">Immagine %d</string>
     <string name="share_attachment_label">Allegato</string>
 </resources>
