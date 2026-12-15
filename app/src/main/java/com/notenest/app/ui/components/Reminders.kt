@@ -180,6 +180,7 @@ fun NoteRemindersDialog(
     val startedEmpty = remember { reminders.isEmpty() }
     val requestNotificationPermission = rememberNotificationPermissionRequest()
     val formatWhen = rememberWhenFormatter()
+    val calendarAccess = rememberCalendarAccess()
 
     // The list sheet is its own window: hidden while the editor (drawn in the app's window) is open.
     if (editor == null) {
@@ -209,8 +210,10 @@ fun NoteRemindersDialog(
                                 summary,
                                 message?.let { "“$it”" },
                                 if (r.inCalendar) {
-                                    stringResource(R.string.calendar_in) + " · " +
-                                        if (r.eventAllDay) stringResource(R.string.event_all_day) else formatDuration(r.eventMinutes)
+                                    listOfNotNull(
+                                        calendarAccess.calendar(r.calendarId ?: calendarAccess.defaultId)?.name ?: stringResource(R.string.calendar_in),
+                                        if (r.eventAllDay) stringResource(R.string.event_all_day) else formatDuration(r.eventMinutes),
+                                    ).joinToString(" · ")
                                 } else null,
                             )
                             if (lines.isNotEmpty()) Text(lines.joinToString("\n"), maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -294,6 +297,7 @@ fun ReminderEditor(
     var until by remember { mutableStateOf(initial?.endEpochDay?.let(LocalDate::ofEpochDay) ?: startInit.toLocalDate().plusMonths(3)) }
     var picker by remember { mutableStateOf<PickerKind?>(null) }
     var inCalendar by remember { mutableStateOf(initial?.inCalendar ?: false) }
+    var calendarId by remember { mutableStateOf(initial?.calendarId) }
     var eventAllDay by remember { mutableStateOf(initial?.eventAllDay ?: false) }
     var eventMinutes by remember { mutableIntStateOf(initial?.eventMinutes ?: ReminderEntity.DEFAULT_EVENT_MINUTES) }
     var customDuration by remember { mutableStateOf(initial != null && !initial.eventAllDay && initial.eventMinutes !in DurationPresets) }
@@ -334,6 +338,7 @@ fun ReminderEditor(
         endEpochDay = if (rule.end == RepeatEnd.UNTIL) until.toEpochDay() else null,
         inCalendar = inCalendar,
         calendarEventId = initial?.calendarEventId,
+        calendarId = if (inCalendar) calendarId ?: calendarAccess.defaultId.takeIf { it >= 0 } else initial?.calendarId,
         eventMinutes = eventMinutes.coerceAtLeast(1),
         eventAllDay = eventAllDay,
     )
@@ -377,11 +382,12 @@ fun ReminderEditor(
                     )
 
                     // Also as an event in a calendar of the phone (e.g. the Google account's), synced by Android.
+                    val chosenCalendar = calendarAccess.calendar(calendarId) ?: calendarAccess.default
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.weight(1f)) {
                             Text(stringResource(R.string.calendar_add))
                             Text(
-                                calendarAccess.selected?.takeIf { inCalendar }?.let { "${it.name} · ${it.account}" }
+                                chosenCalendar?.takeIf { inCalendar }?.let { "${it.name} · ${it.account}" }
                                     ?: stringResource(R.string.calendar_add_hint),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -390,17 +396,22 @@ fun ReminderEditor(
                         Switch(
                             checked = inCalendar,
                             onCheckedChange = { on ->
-                                if (on) calendarAccess.request { inCalendar = true } else inCalendar = false
+                                if (on) {
+                                    // Which calendar: the default one is already marked, one tap confirms it.
+                                    calendarAccess.pick(R.string.calendar_for_reminder, calendarId) { cal ->
+                                        calendarId = cal.id
+                                        inCalendar = true
+                                    }
+                                } else {
+                                    inCalendar = false
+                                }
                             },
                         )
                     }
                     if (inCalendar) {
-                        TextButton(onClick = calendarAccess.choose) { Text(stringResource(R.string.calendar_change)) }
-                        Text(
-                            stringResource(R.string.calendar_change_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        TextButton(onClick = {
+                            calendarAccess.pick(R.string.calendar_for_reminder, chosenCalendar?.id) { calendarId = it.id }
+                        }) { Text(stringResource(R.string.calendar_change)) }
                         // Length of the calendar event.
                         Text(stringResource(R.string.event_duration), style = MaterialTheme.typography.bodyMedium)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

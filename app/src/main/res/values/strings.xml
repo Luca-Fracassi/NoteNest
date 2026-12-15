@@ -229,15 +229,11 @@
     <string name="calendar_change">Change calendar</string>
     <string name="calendar_permission_denied">NoteNest needs access to the calendar to add events.</string>
     <string name="calendar_in">In calendar</string>
-    <string name="calendar_choose">Calendar for reminders</string>
     <string name="calendar_none">No calendar on this phone accepts new events.</string>
-    <string name="calendar_setting">Calendar for reminders</string>
+    <string name="calendar_setting">Default calendar</string>
+    <string name="calendar_for_reminder">Calendar for this reminder</string>
+    <string name="calendar_default_hint">Preselected when you add a reminder to the calendar; each reminder can use a different one.</string>
     <string name="calendar_not_chosen">Not chosen</string>
-    <plurals name="calendar_events_moved">
-        <item quantity="one">%1$d event moved to %2$s</item>
-        <item quantity="other">%1$d events moved to %2$s</item>
-    </plurals>
-    <string name="calendar_change_hint">The calendar applies to all reminders: events already created move there.</string>
     <string name="event_duration">Event duration</string>
     <string name="event_all_day">All day</string>
     <string name="event_custom">Custom</string>
@@ -250,4 +246,16 @@
         <item quantity="one">%d note</item>
         <item quantity="other">%d notes</item>
     </plurals>
+    <!-- Sharing -->
+    <string name="share">Share</string>
+    <string name="share_as">Share as</string>
+    <string name="share_text_images">Text and images</string>
+    <string name="share_text_images_desc">For messages, email and other apps. Images are attached; attached files are listed by name.</string>
+    <string name="share_pdf">PDF</string>
+    <string name="share_pdf_desc">A document with the note laid out on pages, images included and clickable links.</string>
+    <string name="share_preparing">Preparing…</string>
+    <string name="share_error">The note couldn\'t be shared.</string>
+    <string name="share_chooser_title">Share note</string>
+    <string name="share_image_label">Image %d</string>
+    <string name="share_attachment_label">Attachment</string>
 </resources>

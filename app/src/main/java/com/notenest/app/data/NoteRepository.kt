@@ -141,25 +141,18 @@ class NoteRepository(
     }
 
     /**
-     * Brings the reminder events into the chosen calendar: those found in another calendar are moved
-     * (deleted there and created again). With [recreateMissing] (when the user picks a calendar), events
-     * that can't be found are created again too; at start-up they are left alone, so an event the user
-     * deleted in the calendar app doesn't come back. Returns how many events were moved or created.
+     * Gives every calendar reminder its own calendar: reminders from before calendars were chosen per
+     * reminder get the calendar their event is in (or the default one), so that changing the default
+     * later doesn't move them.
      */
-    suspend fun moveCalendarEvents(recreateMissing: Boolean): Int = calendarLock.withLock {
+    suspend fun pinReminderCalendars() = calendarLock.withLock {
         withContext(Dispatchers.IO) {
-            val target = calendarId().takeIf { it >= 0 } ?: return@withContext 0
-            var moved = 0
+            val default = calendarId().takeIf { it >= 0 }
             for (r in reminderDao.getInCalendar()) {
-                val current = r.calendarEventId?.let(calendar::calendarOf)
-                val needed = when (current) {
-                    target -> false
-                    null -> recreateMissing
-                    else -> true
-                }
-                if (needed && syncCalendarNow(r)) moved++
+                if (r.calendarId != null) continue
+                val id = r.calendarEventId?.let(calendar::calendarOf) ?: default ?: continue
+                reminderDao.setCalendarId(r.id, id)
             }
-            moved
         }
     }
 
@@ -195,12 +188,16 @@ class NoteRepository(
             }
             return false
         }
-        val calendarId = calendarId().takeIf { it >= 0 } ?: return false
+        // The reminder's own calendar if it's still there (an account may have been removed), else the default.
+        val calendarId = reminder.calendarId?.takeIf { id -> calendar.calendars().any { it.id == id } }
+            ?: calendarId().takeIf { it >= 0 }
+            ?: return false
         val noteTitle = noteDao.get(reminder.noteId)?.title?.takeIf { it.isNotBlank() }
         val title = reminder.message?.takeIf { it.isNotBlank() } ?: noteTitle ?: "NoteNest"
         val description = CalendarSync.LEGACY_DESCRIPTION + (noteTitle?.let { " – $it" } ?: "")
         val newId = calendar.upsert(reminder, calendarId, title, description)
         if (newId != null && newId != eventId) reminderDao.setCalendarEventId(reminder.id, newId)
+        if (newId != null && calendarId != reminder.calendarId) reminderDao.setCalendarId(reminder.id, calendarId)
         return newId != null
     }
 

@@ -237,16 +237,11 @@
     <string name="calendar_change">Cambia calendario</string>
     <string name="calendar_permission_denied">NoteNest ha bisogno dell\'accesso al calendario per aggiungere eventi.</string>
     <string name="calendar_in">Nel calendario</string>
-    <string name="calendar_choose">Calendario per i promemoria</string>
     <string name="calendar_none">Nessun calendario del telefono accetta nuovi eventi.</string>
-    <string name="calendar_setting">Calendario per i promemoria</string>
+    <string name="calendar_setting">Calendario predefinito</string>
+    <string name="calendar_for_reminder">Calendario per questo promemoria</string>
+    <string name="calendar_default_hint">Proposto quando aggiungi un promemoria al calendario; ogni promemoria può usarne uno diverso.</string>
     <string name="calendar_not_chosen">Non scelto</string>
-    <plurals name="calendar_events_moved">
-        <item quantity="one">%1$d evento spostato in %2$s</item>
-        <item quantity="many">%1$d eventi spostati in %2$s</item>
-        <item quantity="other">%1$d eventi spostati in %2$s</item>
-    </plurals>
-    <string name="calendar_change_hint">Il calendario vale per tutti i promemoria: gli eventi già creati vengono spostati lì.</string>
     <string name="event_duration">Durata dell\'evento</string>
     <string name="event_all_day">Tutto il giorno</string>
     <string name="event_custom">Personalizzata</string>
@@ -260,4 +255,16 @@
         <item quantity="many">%d note</item>
         <item quantity="other">%d note</item>
     </plurals>
+    <!-- Condivisione -->
+    <string name="share">Condividi</string>
+    <string name="share_as">Condividi come</string>
+    <string name="share_text_images">Testo e immagini</string>
+    <string name="share_text_images_desc">Per messaggi, email e altre app. Le immagini vengono allegate; i file allegati sono indicati per nome.</string>
+    <string name="share_pdf">PDF</string>
+    <string name="share_pdf_desc">Un documento con la nota impaginata, immagini comprese e link cliccabili.</string>
+    <string name="share_preparing">Preparazione…</string>
+    <string name="share_error">Non è stato possibile condividere la nota.</string>
+    <string name="share_chooser_title">Condividi nota</string>
+    <string name="share_image_label">Immagine %d</string>
+    <string name="share_attachment_label">Allegato</string>
 </resources>

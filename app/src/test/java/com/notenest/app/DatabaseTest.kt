@@ -11,6 +11,7 @@ import com.notenest.app.calendar.CalendarSync
 import com.notenest.app.data.MIGRATION_1_2
 import com.notenest.app.data.MIGRATION_2_3
 import com.notenest.app.data.MIGRATION_3_4
+import com.notenest.app.data.MIGRATION_4_5
 import com.notenest.app.model.BlockCodec
 import com.notenest.app.model.TextBlock
 import com.notenest.app.data.NoteEntity
@@ -77,7 +78,7 @@ class DatabaseTest {
 
     private fun open(): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
             .allowMainThreadQueries()
             .build()
             .also { db = it }
@@ -233,41 +234,54 @@ class DatabaseTest {
     }
 
     @Test
-    fun changingTheCalendarMovesExistingEvents() = runBlocking {
+    fun eachReminderKeepsItsOwnCalendar() = runBlocking {
         shadowOf(context as android.app.Application).grantPermissions(*CalendarSync.PERMISSIONS)
         val provider = org.robolectric.Robolectric.buildContentProvider(FakeCalendarProvider::class.java)
             .create(android.provider.CalendarContract.AUTHORITY).get()
+        val calendarOf = { eventId: Long -> provider.events.getValue(eventId).getAsLong(android.provider.CalendarContract.Events.CALENDAR_ID) }
         createVersion1 { }
         val database = open()
         val repo = repository(database)
         val noteId = repo.createNote(null, "Dentista")
+        val start = System.currentTimeMillis() + 3_600_000
 
+        // Without a calendar of its own, a reminder goes to the default calendar, and keeps it.
         calendarId = 1L
-        val id = repo.saveReminder(
-            ReminderEntity(noteId = noteId, startAt = System.currentTimeMillis() + 3_600_000, message = "Controllo", inCalendar = true)
-        )
-        val firstEvent = database.reminderDao().get(id)!!.calendarEventId!!
-        assertEquals(1L, provider.events.getValue(firstEvent).getAsLong(android.provider.CalendarContract.Events.CALENDAR_ID))
+        val a = repo.saveReminder(ReminderEntity(noteId = noteId, startAt = start, message = "Controllo", inCalendar = true))
+        assertEquals(1L, database.reminderDao().get(a)!!.calendarId)
+        val firstEvent = database.reminderDao().get(a)!!.calendarEventId!!
+        assertEquals(1L, calendarOf(firstEvent))
         assertEquals("Controllo", provider.events.getValue(firstEvent).getAsString(android.provider.CalendarContract.Events.TITLE))
 
-        // The user picks another calendar: the event leaves the old one and is created in the new one.
-        calendarId = 2L
-        assertEquals(1, repo.moveCalendarEvents(recreateMissing = true))
-        val movedEvent = database.reminderDao().get(id)!!.calendarEventId!!
-        assertTrue(firstEvent != movedEvent)
-        assertTrue("the old event is gone", firstEvent !in provider.events)
-        assertEquals(2L, provider.events.getValue(movedEvent).getAsLong(android.provider.CalendarContract.Events.CALENDAR_ID))
-        assertEquals("nothing left to move", 0, repo.moveCalendarEvents(recreateMissing = false))
+        // Another reminder in another calendar.
+        val b = repo.saveReminder(ReminderEntity(noteId = noteId, startAt = start, inCalendar = true, calendarId = 2L))
+        assertEquals(2L, calendarOf(database.reminderDao().get(b)!!.calendarEventId!!))
 
-        // Saving again in the same calendar updates the event instead of duplicating it.
-        repo.saveReminder(database.reminderDao().get(id)!!.copy(message = "Controllo annuale"))
-        assertEquals(1, provider.events.size)
-        assertEquals("Controllo annuale", provider.events.getValue(movedEvent).getAsString(android.provider.CalendarContract.Events.TITLE))
+        // Changing the default calendar doesn't move existing events.
+        calendarId = 3L
+        repo.saveReminder(database.reminderDao().get(a)!!.copy(message = "Controllo annuale"))
+        assertEquals(firstEvent, database.reminderDao().get(a)!!.calendarEventId)
+        assertEquals(1L, calendarOf(firstEvent))
+        assertEquals("Controllo annuale", provider.events.getValue(firstEvent).getAsString(android.provider.CalendarContract.Events.TITLE))
+        assertEquals(2, provider.events.size)
+
+        // Choosing another calendar for one reminder moves its event there (deleted and created again).
+        repo.saveReminder(database.reminderDao().get(a)!!.copy(calendarId = 2L))
+        val movedEvent = database.reminderDao().get(a)!!.calendarEventId!!
+        assertTrue("the old event is gone", firstEvent !in provider.events)
+        assertEquals(2L, calendarOf(movedEvent))
+        assertEquals(2, provider.events.size)
+
+        // A calendar that no longer exists (account removed): the default one is used.
+        repo.saveReminder(database.reminderDao().get(a)!!.copy(calendarId = 9L))
+        assertEquals(3L, database.reminderDao().get(a)!!.calendarId)
+        assertEquals(3L, calendarOf(database.reminderDao().get(a)!!.calendarEventId!!))
+        assertEquals(2, provider.events.size)
 
         // Turning the option off removes the event.
-        repo.saveReminder(database.reminderDao().get(id)!!.copy(inCalendar = false))
-        assertTrue(provider.events.isEmpty())
-        assertNull(database.reminderDao().get(id)!!.calendarEventId)
+        repo.saveReminder(database.reminderDao().get(a)!!.copy(inCalendar = false))
+        assertEquals(1, provider.events.size)
+        assertNull(database.reminderDao().get(a)!!.calendarEventId)
     }
 
     @Test
@@ -287,8 +301,7 @@ class DatabaseTest {
 
         // Even when the provider doesn't say which calendar the event is in, changing calendar replaces it.
         provider.singleEventQueriesFail = true
-        calendarId = 2L
-        repo.moveCalendarEvents(recreateMissing = true)
+        repo.saveReminder(database.reminderDao().get(id)!!.copy(calendarId = 2L))
         assertEquals("exactly one event", 1, events.size)
         assertEquals(2L, events.values.single().getAsLong(android.provider.CalendarContract.Events.CALENDAR_ID))
         provider.singleEventQueriesFail = false
@@ -328,6 +341,29 @@ class DatabaseTest {
         assertEquals(30, r.eventMinutes)
         assertEquals(false, r.eventAllDay)
         assertEquals(55L, r.calendarEventId)
+    }
+
+    @Test
+    fun remindersFromVersion4KeepTheCalendarTheyAreIn() = runBlocking {
+        val future = System.currentTimeMillis() + 86_400_000L
+        createVersion(4) { sql ->
+            sql.execSQL("INSERT INTO notes (id, title, folderId, content, createdAt, updatedAt, reminderAt) VALUES (1, 'Dentista', NULL, '[]', 0, 0, NULL)")
+            sql.execSQL(
+                "INSERT INTO reminders (id, noteId, startAt, message, repeatType, repeatInterval, weekDays, repeatEnd, endCount, endEpochDay, nextAt, inCalendar, calendarEventId, eventMinutes, eventAllDay) " +
+                    "VALUES (3, 1, $future, NULL, 'NONE', 1, 0, 'NEVER', 1, NULL, $future, 1, 55, 45, 0)"
+            )
+            sql.execSQL(
+                "INSERT INTO reminders (id, noteId, startAt, message, repeatType, repeatInterval, weekDays, repeatEnd, endCount, endEpochDay, nextAt, inCalendar, calendarEventId, eventMinutes, eventAllDay) " +
+                    "VALUES (4, 1, $future, NULL, 'NONE', 1, 0, 'NEVER', 1, NULL, $future, 0, NULL, 30, 0)"
+            )
+        }
+        val database = open()
+        assertNull(database.reminderDao().get(3)!!.calendarId)
+        assertEquals(45, database.reminderDao().get(3)!!.eventMinutes)
+        calendarId = 2L
+        repository(database).pinReminderCalendars()
+        assertEquals("the calendar used until now", 2L, database.reminderDao().get(3)!!.calendarId)
+        assertNull("not in the calendar", database.reminderDao().get(4)!!.calendarId)
     }
 
     @Test

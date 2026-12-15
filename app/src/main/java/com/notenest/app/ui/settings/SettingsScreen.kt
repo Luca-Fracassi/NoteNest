@@ -110,10 +110,19 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTags: () -> Unit) {
             ListItem(
                 headlineContent = { Text(stringResource(R.string.calendar_setting)) },
                 supportingContent = {
-                    Text(calendarAccess.selected?.let { "${it.name} · ${it.account}" } ?: stringResource(R.string.calendar_not_chosen))
+                    Column {
+                        Text(calendarAccess.default?.let { "${it.name} · ${it.account}" } ?: stringResource(R.string.calendar_not_chosen))
+                        Text(
+                            stringResource(R.string.calendar_default_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 },
                 leadingContent = { Icon(Icons.Outlined.CalendarMonth, null) },
-                modifier = Modifier.clickable(onClick = calendarAccess.choose),
+                modifier = Modifier.clickable {
+                    calendarAccess.pick(R.string.calendar_setting, calendarAccess.defaultId) { settings.setCalendarId(it.id) }
+                },
             )
             ListItem(
                 headlineContent = { Text(stringResource(R.string.about)) },

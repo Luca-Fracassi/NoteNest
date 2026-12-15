@@ -1,6 +1,5 @@
 package com.notenest.app.ui.components
 
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -47,16 +46,21 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Access to the device calendars for reminders: the chosen calendar, the list of calendars,
- * and [request], which asks for the permission (if needed) and makes sure a calendar is chosen.
+ * Access to the device calendars: the default calendar for reminders (chosen in the settings), the list
+ * of calendars, and [pick], which asks for the permission if needed and then shows the calendar picker.
  */
 class CalendarAccess(
-    val selected: DeviceCalendar?,
+    val defaultId: Long,
     val calendars: List<DeviceCalendar>,
     val permissionDenied: Boolean,
-    val request: (onReady: () -> Unit) -> Unit,
-    val choose: () -> Unit,
-)
+    /** Shows the picker titled [title] with [preselect] (or the default) marked; [onPicked] gets the choice. */
+    val pick: (title: Int, preselect: Long?, onPicked: (DeviceCalendar) -> Unit) -> Unit,
+) {
+    fun calendar(id: Long?): DeviceCalendar? = calendars.firstOrNull { it.id == id }
+    val default: DeviceCalendar? get() = calendar(defaultId)
+}
+
+private class PickRequest(val title: Int, val preselect: Long?, val onPicked: (DeviceCalendar) -> Unit)
 
 @Composable
 fun rememberCalendarAccess(): CalendarAccess {
@@ -65,11 +69,11 @@ fun rememberCalendarAccess(): CalendarAccess {
     val sync = container.calendar
     val settings = container.settings
     val scope = rememberCoroutineScope()
-    val calendarId by settings.calendarId.collectAsStateWithLifecycle()
+    val defaultId by settings.calendarId.collectAsStateWithLifecycle()
     var calendars by remember { mutableStateOf(emptyList<DeviceCalendar>()) }
     var denied by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<PickRequest?>(null) }
     var picking by remember { mutableStateOf(false) }
-    var onReady by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     suspend fun load(): List<DeviceCalendar> {
         val list = withContext(Dispatchers.IO) { sync.calendars() }
@@ -77,73 +81,49 @@ fun rememberCalendarAccess(): CalendarAccess {
         return list
     }
 
-    fun proceed(list: List<DeviceCalendar>) {
-        if (list.any { it.id == calendarId }) {
-            onReady?.invoke()
-            onReady = null
-        } else {
-            picking = true
-        }
-    }
-
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         if (result.values.all { it }) {
             denied = false
-            scope.launch { proceed(load()) }
+            scope.launch { load(); picking = true }
         } else {
             denied = true
-            onReady = null
+            pending = null
         }
     }
     LaunchedEffect(Unit) { if (sync.hasPermission()) load() }
 
-    if (picking) {
+    val request = pending
+    if (picking && request != null) {
         CalendarPickerDialog(
+            title = stringResource(request.title),
             calendars = calendars,
-            selectedId = calendarId,
+            selectedId = request.preselect?.takeIf { id -> calendars.any { it.id == id } } ?: defaultId,
             onPick = { cal ->
-                settings.setCalendarId(cal.id)
-                // Events already created move to the chosen calendar.
-                container.appScope.launch {
-                    val moved = container.repository.moveCalendarEvents(recreateMissing = true)
-                    container.repository.cleanUpCalendarEvents()
-                    if (moved > 0) withContext(Dispatchers.Main) {
-                        Toast.makeText(
-                            context,
-                            context.resources.getQuantityString(R.plurals.calendar_events_moved, moved, moved, cal.name),
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    }
-                }
+                // The first calendar ever chosen also becomes the default one.
+                if (calendars.none { it.id == defaultId }) settings.setCalendarId(cal.id)
                 picking = false
-                onReady?.invoke()
-                onReady = null
+                pending = null
+                request.onPicked(cal)
             },
-            onDismiss = { picking = false; onReady = null },
+            onDismiss = { picking = false; pending = null },
         )
     }
 
     return CalendarAccess(
-        selected = calendars.firstOrNull { it.id == calendarId },
+        defaultId = defaultId,
         calendars = calendars,
         permissionDenied = denied,
-        request = { ready ->
-            onReady = ready
-            if (sync.hasPermission()) scope.launch { proceed(load()) } else launcher.launch(CalendarSync.PERMISSIONS)
-        },
-        choose = {
+        pick = { title, preselect, onPicked ->
+            pending = PickRequest(title, preselect, onPicked)
             if (sync.hasPermission()) scope.launch { load(); picking = true }
-            else {
-                onReady = null
-                launcher.launch(CalendarSync.PERMISSIONS)
-                picking = false
-            }
+            else launcher.launch(CalendarSync.PERMISSIONS)
         },
     )
 }
 
 @Composable
 fun CalendarPickerDialog(
+    title: String,
     calendars: List<DeviceCalendar>,
     selectedId: Long,
     onPick: (DeviceCalendar) -> Unit,
@@ -151,7 +131,7 @@ fun CalendarPickerDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.calendar_choose)) },
+        title = { Text(title) },
         text = {
             if (calendars.isEmpty()) {
                 Text(stringResource(R.string.calendar_none))

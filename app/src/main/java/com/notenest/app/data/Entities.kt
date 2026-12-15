@@ -96,6 +96,8 @@ data class ReminderEntity(
     @ColumnInfo(defaultValue = "30") val eventMinutes: Int = DEFAULT_EVENT_MINUTES,
     /** Whether the calendar event takes the whole day (e.g. a deadline). */
     @ColumnInfo(defaultValue = "0") val eventAllDay: Boolean = false,
+    /** Device calendar of this reminder's event; null = the default calendar from the settings. */
+    val calendarId: Long? = null,
 ) {
     companion object {
         const val DEFAULT_EVENT_MINUTES = 30

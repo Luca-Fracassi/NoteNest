@@ -24,7 +24,10 @@ App Android per scrivere e organizzare note in cartelle e sottocartelle, come un
   - Nelle tabelle ogni riga e colonna ha una maniglia: toccala per inserire una riga/colonna prima o dopo, spostarla o eliminarla; trascinala per spostarla in un altro punto.
   - Negli elenchi, Invio crea una nuova voce. Invio su una voce vuota esce dall'elenco.
 - **Tag** con nome e colore scelto dall'utente. Si gestiscono da "Gestisci tag" (con il numero di note che usano ciascun tag) o direttamente da una nota. Eliminare un tag usato da qualche nota chiede conferma.
-- **Promemoria**: una nota può averne più di uno, ognuno con data, ora e un testo della notifica facoltativo (se vuoto si usa l'inizio della nota). Possono ripetersi ogni N giorni, settimane (scegliendo i giorni), mesi o anni, per sempre, per un certo numero di volte o fino a una data; l'editor mostra le prossime date. Toccando la notifica si apre la nota. Ogni promemoria può essere aggiunto anche al calendario del telefono (per esempio quello dell'account Google, che Android sincronizza con Google Calendar), con la stessa ripetizione e la durata scelta (15 min, 30 min, 1 h, 2 h, personalizzata o tutto il giorno); l'evento viene aggiornato o eliminato insieme al promemoria. L'app scrive solo gli eventi che crea e chiede il permesso del calendario solo quando attivi l'opzione. I promemoria vengono riprogrammati dopo un riavvio del telefono (quelli persi nel frattempo arrivano subito).
+- **Promemoria**: una nota può averne più di uno, ognuno con data, ora e un testo della notifica facoltativo (se vuoto si usa l'inizio della nota). Possono ripetersi ogni N giorni, settimane (scegliendo i giorni), mesi o anni, per sempre, per un certo numero di volte o fino a una data; l'editor mostra le prossime date. Toccando la notifica si apre la nota. Ogni promemoria può essere aggiunto anche al calendario del telefono (per esempio quello dell'account Google, che Android sincronizza con Google Calendar), con la stessa ripetizione e la durata scelta (15 min, 30 min, 1 h, 2 h, personalizzata o tutto il giorno). Quando attivi l'opzione scegli il calendario (è già selezionato quello predefinito, impostabile nelle Impostazioni) e ogni promemoria resta nel proprio calendario; l'evento viene aggiornato o eliminato insieme al promemoria. L'app scrive solo gli eventi che crea e chiede il permesso del calendario solo quando attivi l'opzione. I promemoria vengono riprogrammati dopo un riavvio del telefono (quelli persi nel frattempo arrivano subito).
+- **Condivisione** di una nota con altre app (icona di condivisione in lettura), in due modi:
+  - *Testo e immagini* (predefinito): il testo con elenchi, cose da fare e tabelle, più le immagini allegate; i link restano come "testo: indirizzo", che le app di destinazione rendono cliccabile (le app email che accettano HTML ricevono anche la formattazione con i link veri). I file allegati sono indicati per nome.
+  - *PDF*: la nota impaginata in A4 con formattazione, immagini con didascalia, tabelle e link cliccabili.
 - **Ricerca** in tutte le note (icona a lente nella schermata principale): titoli, testo, elenchi, cose da fare, tabelle, didascalie delle immagini e nomi degli allegati. Ignora maiuscole e accenti; con più parole trova le note che le contengono tutte. I risultati mostrano la cartella, i tag e un estratto con le parole evidenziate.
 - **Tema chiaro e scuro**: segue il sistema oppure si sceglie nelle Impostazioni.
 - **Lingue**: inglese (predefinita) e italiano. Si seguono le impostazioni di sistema, oppure si sceglie la lingua nelle Impostazioni dell'app.
@@ -44,9 +47,10 @@ Il progetto contiene la propria chiave di debug (`app/debug.keystore`, password 
 
 `./gradlew testDebugUnitTest` esegue, senza emulatore:
 - `RecurrenceTest`: le regole di ripetizione dei promemoria (es. ogni lunedì, il giorno 5 per 3 mesi, il 31 nei mesi corti, cambio dell'ora legale);
-- `DatabaseTest` (Robolectric): le migrazioni del database dalle versioni 1, 2 e 3, la durata degli eventi nel calendario, la pianificazione e ripetizione dei promemoria, la cronologia delle versioni, le eliminazioni a cascata;
+- `DatabaseTest` (Robolectric): le migrazioni del database dalle versioni 1, 3 e 4, la durata degli eventi e il calendario di ogni promemoria, la pianificazione e ripetizione dei promemoria, la cronologia delle versioni, le eliminazioni a cascata;
 - `UndoAndCalendarRuleTest`: Annulla/Ripeti e la conversione delle ripetizioni nel formato dei calendari (RRULE);
-- `SearchTest`: la ricerca (tutti i tipi di testo, accenti, più parole, estratti).
+- `SearchTest`: la ricerca (tutti i tipi di testo, accenti, più parole, estratti);
+- `ShareExportTest`: la lettura della formattazione, il testo condiviso (link compresi) e l'aggiunta dei link cliccabili a un PDF.
 
 ## Tecnologie
 

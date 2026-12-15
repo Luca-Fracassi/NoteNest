@@ -23,9 +23,25 @@ class FakeCalendarProvider : ContentProvider() {
     private fun row(id: Long, values: ContentValues, columns: Array<out String>): Array<Any?> =
         columns.map { col -> if (col == CalendarContract.Events._ID) id else values.get(col) }.toTypedArray()
 
+    /** Calendars that accept events: id to name. */
+    val calendars = mutableMapOf(1L to "Personale", 2L to "Lavoro", 3L to "Famiglia")
+
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor {
         val columns = projection ?: arrayOf(CalendarContract.Events._ID)
         val cursor = MatrixCursor(columns)
+        if (uri.pathSegments.firstOrNull() == "calendars") {
+            for ((id, name) in calendars) {
+                cursor.addRow(columns.map { col ->
+                    when (col) {
+                        CalendarContract.Calendars._ID -> id
+                        CalendarContract.Calendars.CALENDAR_DISPLAY_NAME -> name
+                        CalendarContract.Calendars.ACCOUNT_NAME -> "test"
+                        else -> 0
+                    }
+                }.toTypedArray())
+            }
+            return cursor
+        }
         val id = idOf(uri)
         if (id != null) {
             if (singleEventQueriesFail) throw IllegalArgumentException("not readable")

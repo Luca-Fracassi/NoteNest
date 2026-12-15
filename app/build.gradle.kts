@@ -14,8 +14,8 @@ android {
         applicationId = "com.notenest.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.4.0"
+        versionCode = 8
+        versionName = "0.5.0"
         // The app is translated into English and Italian only: drop other languages from libraries.
         resourceConfigurations += listOf("en", "it")
     }
@@ -76,6 +76,7 @@ dependencies {
 
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.coil.compose)
+    implementation(libs.androidx.exifinterface)
     implementation(libs.richeditor.compose)
 
     testImplementation(libs.junit)

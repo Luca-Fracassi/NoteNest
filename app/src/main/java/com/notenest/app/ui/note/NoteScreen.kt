@@ -91,12 +91,13 @@ import com.notenest.app.ui.components.rememberWhenFormatter
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.Share
 import java.time.Instant
 import java.time.ZoneId
 import com.notenest.app.util.openWithExternalApp
 import com.notenest.app.util.rememberDateTimeFormatter
 
-private enum class NoteDialog { TAGS, REMINDER, MOVE, DELETE, VERSIONS }
+private enum class NoteDialog { TAGS, REMINDER, MOVE, DELETE, VERSIONS, SHARE }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -162,6 +163,9 @@ fun NoteScreen(
                         }
                         IconButton(onClick = leaveEditing) { Icon(Icons.Filled.Check, stringResource(R.string.done)) }
                     } else if (ui != null) {
+                        IconButton(onClick = { dialog = NoteDialog.SHARE }) {
+                            Icon(Icons.Outlined.Share, stringResource(R.string.share))
+                        }
                         IconButton(onClick = { dialog = NoteDialog.REMINDER }) {
                             Icon(Icons.Outlined.Alarm, stringResource(R.string.reminder))
                         }
@@ -263,6 +267,12 @@ fun NoteScreen(
                 reminders = ui.reminders,
                 onSave = vm::saveReminder,
                 onDelete = vm::deleteReminder,
+                onDismiss = close,
+            )
+            NoteDialog.SHARE -> ShareNoteDialog(
+                title = ui.note.title,
+                blocks = ui.blocks,
+                fileFor = vm::fileFor,
                 onDismiss = close,
             )
             NoteDialog.MOVE -> MoveDialog(
