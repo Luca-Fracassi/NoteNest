@@ -275,4 +275,9 @@
     </plurals>
     <string name="share_image_label">Immagine %d</string>
     <string name="share_attachment_label">Allegato</string>
+    <string name="reminders_fold">Mostra meno</string>
+    <plurals name="reminders_more">
+        <item quantity="one">+%d altro</item>
+        <item quantity="other">+%d altri</item>
+    </plurals>
 </resources>

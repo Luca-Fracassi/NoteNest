@@ -315,8 +315,8 @@ private fun ImageEditor(block: ImageBlock, vm: NoteViewModel) {
     var dragWidth by remember { mutableStateOf<Float?>(null) }
     val width = dragWidth ?: block.width
     val colors = MaterialTheme.colorScheme
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopStart) {
             val fullPx = constraints.maxWidth.toFloat()
             Box(Modifier.fillMaxWidth(width.coerceIn(MinImageWidth, 1f))) {
                 AsyncImage(
@@ -344,8 +344,8 @@ private fun ImageEditor(block: ImageBlock, vm: NoteViewModel) {
                                 onDrag = { change, amount ->
                                     change.consume()
                                     val w = dragWidth ?: current.width
-                                    // The image is centred, so a drag of dx changes the width by 2·dx.
-                                    dragWidth = ((w * fullPx + amount.x * 2) / fullPx).coerceIn(MinImageWidth, 1f)
+                                    // The image is aligned to the left, so its right edge follows the finger.
+                                    dragWidth = ((w * fullPx + amount.x) / fullPx).coerceIn(MinImageWidth, 1f)
                                 },
                             )
                         },
@@ -377,7 +377,7 @@ private fun ImageEditor(block: ImageBlock, vm: NoteViewModel) {
             value = block.caption,
             onValueChange = { vm.updateBlock(block.copy(caption = it.replace("\n", " "))) },
             placeholder = stringResource(R.string.caption),
-            textStyle = MaterialTheme.typography.bodySmall.copy(textAlign = TextAlign.Center),
+            textStyle = MaterialTheme.typography.bodySmall,
             modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
         )
     }

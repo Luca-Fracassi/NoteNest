@@ -323,7 +323,7 @@ class NotePdf(
         }
         val caption = block.caption.trim().takeIf { it.isNotEmpty() }?.let {
             StaticLayout.Builder.obtain(it, 0, it.length, captionPaint, contentWidth.toInt())
-                .setAlignment(Layout.Alignment.ALIGN_CENTER).setIncludePad(false).build()
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).build()
         }
         val captionHeight = caption?.let { it.height + 4f } ?: 0f
         var width = contentWidth * block.width.coerceIn(0.25f, 1f)
@@ -334,7 +334,7 @@ class NotePdf(
             height = maxHeight
         }
         ensureRoom(height + captionHeight)
-        val left = margin + (contentWidth - width) / 2
+        val left = margin // aligned to the left, like the other blocks
         canvas.drawBitmap(bitmap, null, RectF(left, y, left + width, y + height), Paint(Paint.FILTER_BITMAP_FLAG))
         bitmap.recycle()
         y += height

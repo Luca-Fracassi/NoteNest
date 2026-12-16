@@ -47,7 +47,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -115,13 +114,14 @@ fun BlockView(
                 }
             }
         }
-        is ImageBlock -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+        // Aligned to the left like the other blocks, with the caption under it.
+        is ImageBlock -> Column(Modifier.fillMaxWidth(block.width.coerceIn(MinImageWidth, 1f))) {
             AsyncImage(
                 model = fileFor(block.path),
                 contentDescription = block.caption.ifBlank { null },
                 contentScale = ContentScale.FillWidth,
                 modifier = Modifier
-                    .fillMaxWidth(block.width.coerceIn(MinImageWidth, 1f))
+                    .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .clickable { onImageClick(block.path) },
             )
@@ -130,7 +130,6 @@ fun BlockView(
                     block.caption,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }

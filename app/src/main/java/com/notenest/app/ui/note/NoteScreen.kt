@@ -1,5 +1,10 @@
 package com.notenest.app.ui.note
 
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.animation.animateContentSize
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -330,12 +335,14 @@ private fun NoteReader(
         TagRow(ui.tags, modifier = Modifier.clickable(onClick = onTagsClick))
         Spacer(Modifier.height(8.dp))
     }
-    // One chip per reminder still to come; tapping opens the list of reminders.
-    val upcoming = ui.reminders.filter { it.nextAt != null }
+    // The next reminder as a chip (tapping opens the list of reminders); the others are folded away
+    // behind a "+N more" chip that pulls them down.
+    val upcoming = ui.reminders.filter { it.nextAt != null }.sortedBy { it.nextAt }
     if (upcoming.isNotEmpty()) {
         val formatWhen = rememberWhenFormatter()
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            upcoming.forEach { r ->
+        var expanded by rememberSaveable { mutableStateOf(false) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.animateContentSize()) {
+            (if (expanded) upcoming else upcoming.take(1)).forEach { r ->
                 AssistChip(
                     onClick = onReminderClick,
                     label = { Text(formatWhen(Instant.ofEpochMilli(r.nextAt!!).atZone(ZoneId.systemDefault()).toLocalDateTime())) },
@@ -344,6 +351,18 @@ private fun NoteReader(
                         { Icon(Icons.Outlined.Repeat, stringResource(R.string.repeat_label), modifier = Modifier.size(18.dp)) }
                     } else null,
                     colors = AssistChipDefaults.assistChipColors(leadingIconContentColor = MaterialTheme.colorScheme.tertiary),
+                )
+            }
+            if (upcoming.size > 1) {
+                val others = upcoming.size - 1
+                AssistChip(
+                    onClick = { expanded = !expanded },
+                    label = {
+                        Text(if (expanded) stringResource(R.string.reminders_fold) else pluralStringResource(R.plurals.reminders_more, others, others))
+                    },
+                    trailingIcon = {
+                        Icon(if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, modifier = Modifier.size(18.dp))
+                    },
                 )
             }
         }
