@@ -12,6 +12,7 @@ import com.notenest.app.data.MIGRATION_1_2
 import com.notenest.app.data.MIGRATION_2_3
 import com.notenest.app.data.MIGRATION_3_4
 import com.notenest.app.data.MIGRATION_4_5
+import com.notenest.app.data.MIGRATION_5_6
 import com.notenest.app.model.BlockCodec
 import com.notenest.app.model.TextBlock
 import com.notenest.app.data.NoteEntity
@@ -78,7 +79,7 @@ class DatabaseTest {
 
     private fun open(): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
             .allowMainThreadQueries()
             .build()
             .also { db = it }
@@ -364,6 +365,34 @@ class DatabaseTest {
         repository(database).pinReminderCalendars()
         assertEquals("the calendar used until now", 2L, database.reminderDao().get(3)!!.calendarId)
         assertNull("not in the calendar", database.reminderDao().get(4)!!.calendarId)
+    }
+
+    @Test
+    fun oneMainReminderPerNote() = runBlocking {
+        createVersion(5) { sql ->
+            sql.execSQL("INSERT INTO notes (id, title, folderId, content, createdAt, updatedAt, reminderAt) VALUES (1, 'Dentista', NULL, '[]', 0, 0, NULL)")
+            sql.execSQL("INSERT INTO notes (id, title, folderId, content, createdAt, updatedAt, reminderAt) VALUES (2, 'Palestra', NULL, '[]', 0, 0, NULL)")
+            for ((id, note) in listOf(1 to 1, 2 to 1, 3 to 2)) sql.execSQL(
+                "INSERT INTO reminders (id, noteId, startAt, message, repeatType, repeatInterval, weekDays, repeatEnd, endCount, endEpochDay, nextAt, inCalendar, calendarEventId, eventMinutes, eventAllDay, calendarId) " +
+                    "VALUES ($id, $note, 0, NULL, 'NONE', 1, 0, 'NEVER', 1, NULL, NULL, 0, NULL, 30, 0, NULL)"
+            )
+        }
+        val database = open()
+        val repo = repository(database)
+        val dao = database.reminderDao()
+        assertEquals("none is main after the migration", 0, dao.getForNotes(listOf(1, 2)).count { it.pinned })
+
+        repo.setMainReminder(1, 2)
+        repo.setMainReminder(2, 3)
+        assertEquals(listOf(2L, 3L), dao.getForNotes(listOf(1, 2)).filter { it.pinned }.map { it.id }.sorted())
+        // Choosing another one replaces it, in that note only.
+        repo.setMainReminder(1, 1)
+        assertEquals(listOf(1L, 3L), dao.getForNotes(listOf(1, 2)).filter { it.pinned }.map { it.id }.sorted())
+        // Editing a reminder keeps it main.
+        repo.saveReminder(dao.get(1)!!.copy(message = "Controllo"))
+        assertTrue(dao.get(1)!!.pinned)
+        repo.setMainReminder(1, null)
+        assertEquals(listOf(3L), dao.getForNotes(listOf(1, 2)).filter { it.pinned }.map { it.id })
     }
 
     @Test

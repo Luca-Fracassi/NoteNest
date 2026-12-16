@@ -266,6 +266,7 @@ fun BrowserScreen(
                     reminders = list,
                     onSave = vm::saveReminder,
                     onDelete = vm::deleteReminder,
+                    onSetMain = { vm.setMainReminder(d.note.id, it) },
                     onDismiss = close,
                 )
             }

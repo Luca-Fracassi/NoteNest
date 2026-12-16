@@ -280,4 +280,8 @@
         <item quantity="one">+%d altro</item>
         <item quantity="other">+%d altri</item>
     </plurals>
+    <string name="reminder_main">Promemoria principale</string>
+    <string name="reminder_main_set">Mostra per primo nella nota</string>
+    <string name="reminder_main_unset">Non mostrare più per primo</string>
+    <string name="reminder_main_hint">Tocca la puntina per scegliere il promemoria mostrato nella nota; se non ne scegli uno, si vede il prossimo in scadenza.</string>
 </resources>

@@ -201,6 +201,9 @@ class NoteRepository(
         return newId != null
     }
 
+    /** Makes [reminderId] the note's main reminder (the others stop being it); null = none, the next one due shows. */
+    suspend fun setMainReminder(noteId: Long, reminderId: Long?) = reminderDao.setPinned(noteId, reminderId)
+
     suspend fun deleteReminder(id: Long) {
         reminders.cancel(id)
         reminderDao.get(id)?.calendarEventId?.let { withContext(Dispatchers.IO) { calendar.delete(it) } }

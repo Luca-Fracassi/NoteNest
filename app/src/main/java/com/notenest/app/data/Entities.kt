@@ -98,6 +98,8 @@ data class ReminderEntity(
     @ColumnInfo(defaultValue = "0") val eventAllDay: Boolean = false,
     /** Device calendar of this reminder's event; null = the default calendar from the settings. */
     val calendarId: Long? = null,
+    /** The note's main reminder, shown first in the note (at most one per note); none = the next one due. */
+    @ColumnInfo(defaultValue = "0") val pinned: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_EVENT_MINUTES = 30

@@ -1,5 +1,7 @@
 package com.notenest.app.ui.components
 
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.filled.PushPin
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -174,6 +176,8 @@ fun NoteRemindersDialog(
     reminders: List<ReminderEntity>,
     onSave: (ReminderEntity) -> Unit,
     onDelete: (ReminderEntity) -> Unit,
+    /** Makes a reminder the main one, shown first in the note; null = back to the next one due. */
+    onSetMain: (ReminderEntity?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var editor by remember { mutableStateOf<EditorTarget?>(if (reminders.isEmpty()) EditorTarget(null) else null) }
@@ -190,6 +194,16 @@ fun NoteRemindersDialog(
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
             )
+            // With several reminders to come, one can be chosen to be shown first in the note.
+            val canChooseMain = reminders.count { it.nextAt != null } > 1
+            if (canChooseMain) {
+                Text(
+                    stringResource(R.string.reminder_main_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                )
+            }
             if (reminders.isEmpty()) {
                 Text(
                     stringResource(R.string.reminders_empty),
@@ -225,8 +239,20 @@ fun NoteRemindersDialog(
                             )
                         },
                         trailingContent = {
-                            IconButton(onClick = { onDelete(r) }) {
-                                Icon(Icons.Outlined.Delete, stringResource(R.string.delete_reminder))
+                            Row {
+                                if (canChooseMain && r.nextAt != null) {
+                                    val main = r.pinned
+                                    IconButton(onClick = { onSetMain(if (main) null else r) }) {
+                                        Icon(
+                                            if (main) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                                            stringResource(if (main) R.string.reminder_main_unset else R.string.reminder_main_set),
+                                            tint = if (main) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                IconButton(onClick = { onDelete(r) }) {
+                                    Icon(Icons.Outlined.Delete, stringResource(R.string.delete_reminder))
+                                }
                             }
                         },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -339,6 +365,7 @@ fun ReminderEditor(
         inCalendar = inCalendar,
         calendarEventId = initial?.calendarEventId,
         calendarId = if (inCalendar) calendarId ?: calendarAccess.defaultId.takeIf { it >= 0 } else initial?.calendarId,
+        pinned = initial?.pinned ?: false,
         eventMinutes = eventMinutes.coerceAtLeast(1),
         eventAllDay = eventAllDay,
     )

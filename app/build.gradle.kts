@@ -14,8 +14,8 @@ android {
         applicationId = "com.notenest.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.6.1"
+        versionCode = 12
+        versionName = "0.7.0"
         // The app is translated into English and Italian only: drop other languages from libraries.
         resourceConfigurations += listOf("en", "it")
     }

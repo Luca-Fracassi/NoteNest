@@ -271,4 +271,8 @@
         <item quantity="one">+%d more</item>
         <item quantity="other">+%d more</item>
     </plurals>
+    <string name="reminder_main">Main reminder</string>
+    <string name="reminder_main_set">Show first in the note</string>
+    <string name="reminder_main_unset">Stop showing first</string>
+    <string name="reminder_main_hint">Tap the pin to choose the reminder shown in the note; without one, the next one due is shown.</string>
 </resources>

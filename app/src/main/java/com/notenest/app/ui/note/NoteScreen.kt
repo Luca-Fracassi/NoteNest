@@ -1,5 +1,6 @@
 package com.notenest.app.ui.note
 
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.filled.ExpandMore
@@ -272,6 +273,7 @@ fun NoteScreen(
                 reminders = ui.reminders,
                 onSave = vm::saveReminder,
                 onDelete = vm::deleteReminder,
+                onSetMain = vm::setMainReminder,
                 onDismiss = close,
             )
             NoteDialog.SHARE -> ShareNoteDialog(
@@ -335,22 +337,37 @@ private fun NoteReader(
         TagRow(ui.tags, modifier = Modifier.clickable(onClick = onTagsClick))
         Spacer(Modifier.height(8.dp))
     }
-    // The next reminder as a chip (tapping opens the list of reminders); the others are folded away
-    // behind a "+N more" chip that pulls them down.
+    // The main reminder (chosen in the list of reminders; if none, the next one due) as a chip; the others
+    // are folded away behind a "+N more" chip that pulls them all down, in order of time.
     val upcoming = ui.reminders.filter { it.nextAt != null }.sortedBy { it.nextAt }
     if (upcoming.isNotEmpty()) {
         val formatWhen = rememberWhenFormatter()
         var expanded by rememberSaveable { mutableStateOf(false) }
+        val main = upcoming.firstOrNull { it.pinned } ?: upcoming.first()
+        val markMain = upcoming.size > 1 && main.pinned
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.animateContentSize()) {
-            (if (expanded) upcoming else upcoming.take(1)).forEach { r ->
+            (if (expanded) upcoming else listOf(main)).forEach { r ->
+                val isMain = markMain && r.id == main.id
                 AssistChip(
                     onClick = onReminderClick,
                     label = { Text(formatWhen(Instant.ofEpochMilli(r.nextAt!!).atZone(ZoneId.systemDefault()).toLocalDateTime())) },
-                    leadingIcon = { Icon(Icons.Outlined.Alarm, null, modifier = Modifier.size(18.dp)) },
+                    leadingIcon = {
+                        if (isMain) Icon(Icons.Filled.PushPin, stringResource(R.string.reminder_main), modifier = Modifier.size(18.dp))
+                        else Icon(Icons.Outlined.Alarm, null, modifier = Modifier.size(18.dp))
+                    },
                     trailingIcon = if (r.isRecurring) {
                         { Icon(Icons.Outlined.Repeat, stringResource(R.string.repeat_label), modifier = Modifier.size(18.dp)) }
                     } else null,
-                    colors = AssistChipDefaults.assistChipColors(leadingIconContentColor = MaterialTheme.colorScheme.tertiary),
+                    colors = if (isMain) {
+                        AssistChipDefaults.assistChipColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            labelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            leadingIconContentColor = MaterialTheme.colorScheme.primary,
+                        )
+                    } else {
+                        AssistChipDefaults.assistChipColors(leadingIconContentColor = MaterialTheme.colorScheme.tertiary)
+                    },
+                    border = if (isMain) null else AssistChipDefaults.assistChipBorder(enabled = true),
                 )
             }
             if (upcoming.size > 1) {

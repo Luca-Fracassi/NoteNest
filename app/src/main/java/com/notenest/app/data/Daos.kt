@@ -103,6 +103,9 @@ interface ReminderDao {
     @Query("UPDATE reminders SET calendarEventId = :eventId WHERE id = :id")
     suspend fun setCalendarEventId(id: Long, eventId: Long?)
 
+    @Query("UPDATE reminders SET pinned = COALESCE(id = :id, 0) WHERE noteId = :noteId")
+    suspend fun setPinned(noteId: Long, id: Long?)
+
     @Query("UPDATE reminders SET calendarId = :calendarId WHERE id = :id")
     suspend fun setCalendarId(id: Long, calendarId: Long?)
 

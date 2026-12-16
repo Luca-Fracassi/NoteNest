@@ -158,6 +158,7 @@ class BrowserViewModel(
     fun reminders(noteId: Long): Flow<List<ReminderEntity>> = repo.observeReminders(noteId)
     fun saveReminder(reminder: ReminderEntity) = viewModelScope.launch { repo.saveReminder(reminder) }
     fun deleteReminder(reminder: ReminderEntity) = viewModelScope.launch { repo.deleteReminder(reminder.id) }
+    fun setMainReminder(noteId: Long, reminder: ReminderEntity?) = viewModelScope.launch { repo.setMainReminder(noteId, reminder?.id) }
 
     fun createTag(name: String, color: Int, onCreated: (Long) -> Unit) = viewModelScope.launch {
         onCreated(repo.createTag(name, color))

@@ -534,6 +534,7 @@ class NoteViewModel(
 
     fun saveReminder(reminder: ReminderEntity) = viewModelScope.launch { repo.saveReminder(reminder) }
     fun deleteReminder(reminder: ReminderEntity) = viewModelScope.launch { repo.deleteReminder(reminder.id) }
+    fun setMainReminder(reminder: ReminderEntity?) = viewModelScope.launch { repo.setMainReminder(noteId, reminder?.id) }
 
     fun move(folderId: Long?) = viewModelScope.launch { repo.moveNote(noteId, folderId) }
 
