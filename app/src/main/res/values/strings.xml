@@ -137,8 +137,10 @@
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="precise_reminders">Precise reminders</string>
-    <string name="precise_reminders_on">Enabled</string>
-    <string name="precise_reminders_off">Disabled: tap to allow</string>
+    <string name="precise_reminders_on">Allowed by Android: reminders arrive at the exact time. It is changed in the system settings (“Alarms &amp; reminders” permission): tap to open them.</string>
+    <string name="precise_reminders_always">Always allowed on this Android version: reminders arrive at the exact time.</string>
+    <string name="open_system_settings">Open system settings</string>
+    <string name="precise_reminders_off">Not allowed by Android: reminders may arrive a few minutes late. Tap to allow them.</string>
     <string name="about">About</string>
     <string name="version">Version %1$s</string>
     <!-- Reminders (v2), lists, images -->

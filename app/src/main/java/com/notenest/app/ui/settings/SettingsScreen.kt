@@ -1,5 +1,7 @@
 package com.notenest.app.ui.settings
 
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import android.os.Build
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -98,13 +100,28 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTags: () -> Unit) {
                 leadingContent = { Icon(Icons.AutoMirrored.Outlined.Label, null) },
                 modifier = Modifier.clickable(onClick = onOpenTags),
             )
+            // Not a setting of the app: whether Android lets it ring at the exact time ("Alarms & reminders"
+            // permission), with a way to the system page where it is changed (Android 12 and later).
+            val systemPage = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
             ListItem(
                 headlineContent = { Text(stringResource(R.string.precise_reminders)) },
                 supportingContent = {
-                    Text(stringResource(if (canExact) R.string.precise_reminders_on else R.string.precise_reminders_off))
+                    Text(
+                        stringResource(
+                            when {
+                                !systemPage -> R.string.precise_reminders_always
+                                canExact -> R.string.precise_reminders_on
+                                else -> R.string.precise_reminders_off
+                            }
+                        ),
+                        color = if (canExact) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                    )
                 },
                 leadingContent = { Icon(Icons.Outlined.Alarm, null) },
-                modifier = if (canExact) Modifier else Modifier.clickable { openExactAlarmSettings(context) },
+                trailingContent = if (systemPage) {
+                    { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_system_settings)) }
+                } else null,
+                modifier = if (systemPage) Modifier.clickable { openExactAlarmSettings(context) } else Modifier,
             )
             val calendarAccess = rememberCalendarAccess()
             ListItem(
