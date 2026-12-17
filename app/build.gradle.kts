@@ -1,6 +1,5 @@
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
@@ -8,16 +7,16 @@ plugins {
 
 android {
     namespace = "com.notenest.app"
-    compileSdk = 35
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "com.notenest.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        versionName = "0.8.2"
-        // The app is translated into English and Italian only: drop other languages from libraries.
-        resourceConfigurations += listOf("en", "it")
+        versionCode = 17
+        versionName = "0.9.0"
     }
 
     signingConfigs {
@@ -38,8 +37,9 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
+    // The app is translated into English and Italian only: drop other languages from libraries.
+    androidResources {
+        localeFilters += listOf("en", "it")
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true

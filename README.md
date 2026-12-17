@@ -37,8 +37,8 @@ App Android per scrivere e organizzare note in cartelle e sottocartelle, come un
 
 ## Come aprirla e compilarla
 
-1. Apri la cartella `NoteNest` con **Android Studio** (File › Open).
-2. Attendi la sincronizzazione di Gradle (scarica Gradle 8.14.3 e le dipendenze).
+1. Apri la cartella `NoteNest` con **Android Studio** (File › Open), in una versione che supporti il plugin Android 9.5 e l'SDK 37.1 (installabile dal SDK Manager).
+2. Attendi la sincronizzazione di Gradle (scarica Gradle 9.9.4 e le dipendenze).
 3. Avvia su un emulatore o su un telefono (Android 8.0 / API 26 o superiore).
 
 Da riga di comando: `./gradlew assembleDebug` (l'APK finisce in `app/build/outputs/apk/debug/`).
@@ -54,6 +54,7 @@ Il progetto contiene la propria chiave di debug (`app/debug.keystore`, password 
 - `SearchTest`: la ricerca (tutti i tipi di testo, accenti, più parole, estratti);
 - `PlacesTest`: la lettura dei luoghi condivisi dalle app di mappe (Google Maps, link geo:, link incollati) e il loro testo condiviso;
 - `SplitJoinTest`: la divisione e l'unione dei blocchi di testo con la loro formattazione;
+- `RichTextSpacesTest`: gli spazi attorno al testo evidenziato o formattato restano dopo il salvataggio;
 - `ShareExportTest`: la lettura della formattazione, il testo condiviso (link compresi) e l'aggiunta di link cliccabili e caselle spuntabili a un PDF.
 
 ## Tecnologie

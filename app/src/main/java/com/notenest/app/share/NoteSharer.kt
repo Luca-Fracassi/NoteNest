@@ -50,9 +50,9 @@ class NoteSharer(private val context: Context, private val attachment: (String) 
         val intent = when (uris.size) {
             0 -> Intent(Intent.ACTION_SEND).setType("text/plain")
             1 -> Intent(Intent.ACTION_SEND).setType(mimeOf(images[0]))
-                .putExtra(Intent.EXTRA_STREAM, uris[0])
+                .putExtra(Intent.EXTRA_STREAM, uris[0]).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             else -> Intent(Intent.ACTION_SEND_MULTIPLE).setType("image/*")
-                .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+                .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         intent.putExtra(Intent.EXTRA_TEXT, text)
             .putExtra(Intent.EXTRA_HTML_TEXT, html)
@@ -87,12 +87,13 @@ class NoteSharer(private val context: Context, private val attachment: (String) 
         val uris = listOf(uriFor(pdf)) + files.map { uriFor(it.first) }
         val types = (listOf("application/pdf") + files.map { it.second }).distinct()
         val intent = if (uris.size == 1) {
-            Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uris[0])
+            Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uris[0]).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         } else {
             val type = types.singleOrNull()
                 ?: types.map { it.substringBefore('/') }.distinct().singleOrNull()?.let { "$it/*" }
                 ?: "*/*"
             Intent(Intent.ACTION_SEND_MULTIPLE).setType(type).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         if (title.isNotBlank()) intent.putExtra(Intent.EXTRA_SUBJECT, title.trim())
         launch(intent, uris, title)

@@ -31,7 +31,7 @@ class FakeCalendarProvider : ContentProvider() {
         val cursor = MatrixCursor(columns)
         if (uri.pathSegments.firstOrNull() == "calendars") {
             for ((id, name) in calendars) {
-                cursor.addRow(columns.map { col ->
+                cursor.addRow(columns.map<String, Any> { col ->
                     when (col) {
                         CalendarContract.Calendars._ID -> id
                         CalendarContract.Calendars.CALENDAR_DISPLAY_NAME -> name
