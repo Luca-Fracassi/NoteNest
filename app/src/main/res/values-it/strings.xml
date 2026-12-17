@@ -306,4 +306,8 @@
     <string name="place_choose_note">Aggiungi il luogo a…</string>
     <string name="place_new_note">Nuova nota</string>
     <string name="place_search_notes">Cerca nelle note</string>
+    <string name="split_text_here">Dividi qui</string>
+    <string name="split_text_hint">Metti il cursore dove dividere il testo (non all\'inizio o alla fine).</string>
+    <string name="join_with_above">Unisci al testo sopra</string>
+    <string name="join_with_below">Unisci al testo sotto</string>
 </resources>

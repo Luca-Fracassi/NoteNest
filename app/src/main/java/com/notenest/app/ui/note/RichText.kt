@@ -1,5 +1,7 @@
 package com.notenest.app.ui.note
 
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.filled.HorizontalSplit
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -146,7 +148,7 @@ fun RichTextView(html: String) {
 
 /** Shown under the insert bar while a text block is being edited. */
 @Composable
-fun TextFormatBar(state: RichTextState, onLink: () -> Unit, onToList: (NewBlockType) -> Unit) {
+fun TextFormatBar(state: RichTextState, onLink: () -> Unit, onToList: (NewBlockType) -> Unit, onSplit: () -> Unit) {
     val current = state.currentSpanStyle
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Row(
@@ -192,6 +194,8 @@ fun TextFormatBar(state: RichTextState, onLink: () -> Unit, onToList: (NewBlockT
             )
             FormatToggle(Icons.Filled.InsertLink, R.string.format_link, state.isLink, onClick = onLink)
             ToListMenu(onToList)
+            // Splits the block at the cursor, e.g. to put an image or a table in between.
+            IconButton(onClick = onSplit) { Icon(Icons.Filled.HorizontalSplit, stringResource(R.string.split_text_here)) }
         }
     }
 }

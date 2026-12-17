@@ -418,6 +418,82 @@ class NoteViewModel(
         onChanged(immediate = true)
     }
 
+    // --- Splitting and joining text blocks ----------------------------------------
+
+    /**
+     * Where [block] would be split at its cursor: the end of the first part and the start of the second
+     * (the line break at the cursor, if any, is dropped). Null when one part would be empty.
+     */
+    private fun splitPoint(block: TextBlock): Pair<Int, Int>? {
+        val state = richState(block)
+        val text = state.toText()
+        // The editor separates paragraphs with one character, as toText() does with '\n': indexes match.
+        if (text.length != state.annotatedString.text.length) return null
+        val cursor = state.selection.min.coerceIn(0, text.length)
+        var end = cursor
+        var start = cursor
+        if (end > 0 && text[end - 1] == '\n') end-- else if (start < text.length && text[start] == '\n') start++
+        if (text.substring(0, end).isBlank() || text.substring(start).isBlank()) return null
+        return end to start
+    }
+
+    fun canSplit(blockId: String): Boolean = (blocks.firstOrNull { it.id == blockId } as? TextBlock)?.let(::splitPoint) != null
+
+    /**
+     * Splits a text block in two at the cursor, both keeping their formatting. A block added next (from the
+     * insert bar) goes between the two parts.
+     */
+    fun splitTextBlock(blockId: String) {
+        val index = blocks.indexOfFirst { it.id == blockId }
+        val block = blocks.getOrNull(index) as? TextBlock ?: return
+        val (end, start) = splitPoint(block) ?: return
+        val state = richState(block)
+        val length = state.toText().length
+        fun textBlockFrom(part: RichTextState): TextBlock =
+            TextBlock(text = part.toText(), html = part.toHtml()).also { richStates[it.id] = part }
+        val first = textBlockFrom(state.copy().apply { removeTextRange(TextRange(end, length)) })
+        val second = textBlockFrom(state.copy().apply { removeTextRange(TextRange(0, start)) })
+        blocks.removeAt(index)
+        blocks.addAll(index, listOf(first, second))
+        richStates.remove(block.id)
+        activeTextBlockId = first.id
+        focusedBlockId = first.id
+        onChanged(immediate = true)
+    }
+
+    /** The text block that [blockId] can be joined with: the one just above (up) or below, if it is text. */
+    fun joinableNeighbour(blockId: String, up: Boolean): Boolean {
+        val index = blocks.indexOfFirst { it.id == blockId }
+        if (index < 0 || blocks[index] !is TextBlock) return false
+        return blocks.getOrNull(if (up) index - 1 else index + 1) is TextBlock
+    }
+
+    /** Joins a text block with the text block above or below it, into one block with both formattings. */
+    fun joinTextBlock(blockId: String, up: Boolean) {
+        val index = blocks.indexOfFirst { it.id == blockId }
+        val upperIndex = if (up) index - 1 else index
+        val upper = blocks.getOrNull(upperIndex) as? TextBlock ?: return
+        val lower = blocks.getOrNull(upperIndex + 1) as? TextBlock ?: return
+        val upperState = richState(upper)
+        val lowerState = richState(lower)
+        // An empty part adds nothing (not even an empty line).
+        val joined = when {
+            lowerState.toText().isBlank() -> upperState
+            upperState.toText().isBlank() -> lowerState
+            else -> RichTextState().apply { setHtml(upperState.toHtml() + lowerState.toHtml()) }
+        }
+        val block = TextBlock(text = joined.toText(), html = joined.toHtml())
+        richStates.remove(upper.id)
+        richStates.remove(lower.id)
+        richStates[block.id] = joined
+        blocks.removeAt(upperIndex + 1)
+        blocks[upperIndex] = block
+        activeTextBlockId = block.id
+        focusedBlockId = block.id
+        focusRequest = block.id
+        onChanged(immediate = true)
+    }
+
     /** Turns a list or to-do list into a text block, one item per line. */
     fun convertListToText(blockId: String) {
         val index = blocks.indexOfFirst { it.id == blockId }

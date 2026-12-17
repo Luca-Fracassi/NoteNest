@@ -20,6 +20,7 @@ App Android per scrivere e organizzare note in cartelle e sottocartelle, come un
   - **Annulla / Ripeti** in modifica: la digitazione viene raggruppata a ogni pausa, le modifiche ai blocchi (aggiunta, spostamento, eliminazione, conversione) sono un passo ciascuna.
   - **Cronologia versioni** (menu ⋮ della nota): ogni volta che inizi a modificare una nota, la versione precedente viene conservata (le ultime 30). Puoi vederle e ripristinarle; anche il ripristino finisce nella cronologia, quindi si può annullare.
   - Le righe selezionate di un blocco di testo (o la riga del cursore) si trasformano in elenco puntato, numerato o di cose da fare dal pulsante elenco della barra di formattazione; dal menu ⋮ di un elenco si torna al testo.
+  - Un blocco di testo si divide in due nel punto del cursore (pulsante *Dividi qui* della barra di formattazione, o menu ⋮), per esempio per inserire in mezzo un'immagine o una tabella: il blocco aggiunto subito dopo va tra le due parti. Dal menu ⋮ si unisce un blocco di testo a quello sopra o sotto. La formattazione resta.
   - Le immagini si ridimensionano trascinando la maniglia nell'angolo, oppure dal menu ⋮ (piccola, media, grande, intera).
   - Nelle tabelle ogni riga e colonna ha una maniglia: toccala per inserire una riga/colonna prima o dopo, spostarla o eliminarla; trascinala per spostarla in un altro punto.
   - Negli elenchi, Invio crea una nuova voce. Invio su una voce vuota esce dall'elenco.
@@ -52,6 +53,7 @@ Il progetto contiene la propria chiave di debug (`app/debug.keystore`, password 
 - `UndoAndCalendarRuleTest`: Annulla/Ripeti e la conversione delle ripetizioni nel formato dei calendari (RRULE);
 - `SearchTest`: la ricerca (tutti i tipi di testo, accenti, più parole, estratti);
 - `PlacesTest`: la lettura dei luoghi condivisi dalle app di mappe (Google Maps, link geo:, link incollati) e il loro testo condiviso;
+- `SplitJoinTest`: la divisione e l'unione dei blocchi di testo con la loro formattazione;
 - `ShareExportTest`: la lettura della formattazione, il testo condiviso (link compresi) e l'aggiunta di link cliccabili e caselle spuntabili a un PDF.
 
 ## Tecnologie

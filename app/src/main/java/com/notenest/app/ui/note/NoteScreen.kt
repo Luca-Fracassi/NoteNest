@@ -217,7 +217,13 @@ fun NoteScreen(
             }
             // Formatting tools for the text block being edited.
             AnimatedVisibility(visible = richState != null) {
-                if (richState != null) TextFormatBar(richState, onLink = { linkDialogOpen = true }, onToList = vm::convertSelectionToList)
+                if (richState != null) TextFormatBar(richState, onLink = { linkDialogOpen = true }, onToList = vm::convertSelectionToList,
+                    onSplit = {
+                        val id = vm.activeTextBlockId
+                        if (id != null && vm.canSplit(id)) vm.splitTextBlock(id)
+                        else Toast.makeText(context, R.string.split_text_hint, Toast.LENGTH_SHORT).show()
+                    },
+                )
             }
           }
         },

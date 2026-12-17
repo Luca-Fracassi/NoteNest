@@ -295,4 +295,8 @@
     <string name="place_choose_note">Add the place to…</string>
     <string name="place_new_note">New note</string>
     <string name="place_search_notes">Search notes</string>
+    <string name="split_text_here">Split here</string>
+    <string name="split_text_hint">Put the cursor where the text should be split (not at its beginning or end).</string>
+    <string name="join_with_above">Join with the text above</string>
+    <string name="join_with_below">Join with the text below</string>
 </resources>

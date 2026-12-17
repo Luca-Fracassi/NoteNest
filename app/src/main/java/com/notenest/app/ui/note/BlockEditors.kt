@@ -1,5 +1,8 @@
 package com.notenest.app.ui.note
 
+import androidx.compose.material.icons.filled.VerticalAlignBottom
+import androidx.compose.material.icons.filled.VerticalAlignTop
+import androidx.compose.material.icons.filled.HorizontalSplit
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.shape.CircleShape
@@ -157,6 +160,24 @@ fun BlockEditor(
                         text = { Text(stringResource(R.string.to_text)) },
                         onClick = { vm.convertListToText(block.id); close() },
                     )
+                    is TextBlock -> {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.split_text_here)) },
+                            leadingIcon = { Icon(Icons.Filled.HorizontalSplit, null) },
+                            enabled = vm.canSplit(block.id),
+                            onClick = { vm.splitTextBlock(block.id); close() },
+                        )
+                        if (vm.joinableNeighbour(block.id, up = true)) DropdownMenuItem(
+                            text = { Text(stringResource(R.string.join_with_above)) },
+                            leadingIcon = { Icon(Icons.Filled.VerticalAlignTop, null) },
+                            onClick = { vm.joinTextBlock(block.id, up = true); close() },
+                        )
+                        if (vm.joinableNeighbour(block.id, up = false)) DropdownMenuItem(
+                            text = { Text(stringResource(R.string.join_with_below)) },
+                            leadingIcon = { Icon(Icons.Filled.VerticalAlignBottom, null) },
+                            onClick = { vm.joinTextBlock(block.id, up = false); close() },
+                        )
+                    }
                     is ImageBlock -> listOf(
                         R.string.image_small to 0.33f,
                         R.string.image_medium to 0.5f,
@@ -178,7 +199,7 @@ fun BlockEditor(
                     }
                     else -> Unit
                 }
-                if (block is ListBlock || block is ChecklistBlock || block is TableBlock || block is ImageBlock) HorizontalDivider()
+                if (block is ListBlock || block is ChecklistBlock || block is TableBlock || block is ImageBlock || block is TextBlock) HorizontalDivider()
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.move_up)) },
                     leadingIcon = { Icon(Icons.Outlined.KeyboardArrowUp, null) },
