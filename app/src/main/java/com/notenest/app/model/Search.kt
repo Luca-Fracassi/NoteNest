@@ -5,7 +5,7 @@ import java.util.Locale
 
 /**
  * All the text of a note that search looks at: text blocks, list and to-do items, table cells,
- * image captions and attachment names, one per line.
+ * image captions, attachment names and places, one per line.
  */
 fun List<Block>.searchableText(): String = buildString {
     for (block in this@searchableText) {
@@ -16,6 +16,7 @@ fun List<Block>.searchableText(): String = buildString {
             is TableBlock -> block.rows.map { row -> row.filter { it.isNotBlank() }.joinToString(" | ") }
             is ImageBlock -> listOf(block.caption)
             is FileBlock -> listOf(block.name)
+            is LocationBlock -> listOf(block.name, block.address)
         }
         lines.filter { it.isNotBlank() }.forEach { appendLine(it.trim()) }
     }

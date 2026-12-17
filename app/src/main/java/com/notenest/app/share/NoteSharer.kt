@@ -24,6 +24,7 @@ class NoteSharer(private val context: Context, private val attachment: (String) 
     private val labels = ExportLabels(
         image = context.getString(R.string.share_image_label),
         attachment = context.getString(R.string.share_attachment_label),
+        place = context.getString(R.string.place_default_name),
     )
 
     /**

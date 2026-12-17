@@ -5,6 +5,7 @@ import com.notenest.app.model.ChecklistBlock
 import com.notenest.app.model.FileBlock
 import com.notenest.app.model.ImageBlock
 import com.notenest.app.model.ListBlock
+import com.notenest.app.model.LocationBlock
 import com.notenest.app.model.TableBlock
 import com.notenest.app.model.TextBlock
 
@@ -14,6 +15,8 @@ data class ExportLabels(
     val image: String,
     /** e.g. "Attachment" */
     val attachment: String,
+    /** Name of a place that has none, e.g. "Location". */
+    val place: String = "Location",
 )
 
 /**
@@ -60,6 +63,9 @@ object NoteExport {
                     "[" + labels.image.format(imageNumber) + (if (block.caption.isNotBlank()) ": " + block.caption.trim() else "") + "]"
                 }
                 is FileBlock -> "[" + labels.attachment + ": " + block.name + "]"
+                // "📍 Name – address: link"; apps make the link clickable.
+                is LocationBlock -> "📍 " + block.name.trim().ifEmpty { labels.place } +
+                    (if (block.address.isNotBlank()) " – " + block.address.trim() else "") + ": " + block.url
             }
             if (part.isNotBlank()) parts += part
         }
@@ -103,6 +109,11 @@ object NoteExport {
                     append("]</i></p>")
                 }
                 is FileBlock -> append("<p><i>[").append(esc(labels.attachment)).append(": ").append(esc(block.name)).append("]</i></p>")
+                is LocationBlock -> {
+                    append("<p>📍 <a href=\"").append(esc(block.url)).append("\">").append(esc(block.name.trim().ifEmpty { labels.place })).append("</a>")
+                    if (block.address.isNotBlank()) append("<br><small>").append(esc(block.address.trim())).append("</small>")
+                    append("</p>")
+                }
             }
         }
     }

@@ -85,6 +85,7 @@ import com.notenest.app.model.Block
 import com.notenest.app.model.ChecklistBlock
 import com.notenest.app.model.FileBlock
 import com.notenest.app.model.ImageBlock
+import com.notenest.app.model.LocationBlock
 import com.notenest.app.model.ListBlock
 import com.notenest.app.model.TableBlock
 import com.notenest.app.model.TextBlock
@@ -127,6 +128,7 @@ fun BlockEditor(
                 is ImageBlock -> ImageEditor(block, vm)
                 is TableBlock -> TableEditor(block, onChange = vm::updateBlock)
                 is FileBlock -> FileCard(block, onClick = { onFileClick(block) })
+                is LocationBlock -> PlaceEditor(block, onChange = vm::updateBlock)
             }
         }
         Box {

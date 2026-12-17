@@ -1,5 +1,6 @@
 package com.notenest.app.ui.note
 
+import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -103,7 +104,7 @@ import java.time.ZoneId
 import com.notenest.app.util.openWithExternalApp
 import com.notenest.app.util.rememberDateTimeFormatter
 
-private enum class NoteDialog { TAGS, REMINDER, MOVE, DELETE, VERSIONS, SHARE }
+private enum class NoteDialog { TAGS, REMINDER, MOVE, DELETE, VERSIONS, SHARE, PLACE }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -209,6 +210,7 @@ fun NoteScreen(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
                         NewBlockType.FILE -> filePicker.launch(arrayOf("*/*"))
+                        NewBlockType.LOCATION -> dialog = NoteDialog.PLACE
                         else -> vm.addBlock(type)
                     }
                 })
@@ -274,6 +276,15 @@ fun NoteScreen(
                 onSave = vm::saveReminder,
                 onDelete = vm::deleteReminder,
                 onSetMain = vm::setMainReminder,
+                onDismiss = close,
+            )
+            NoteDialog.PLACE -> AddPlaceDialog(
+                onSearchInMaps = { query ->
+                    close()
+                    vm.expectPlace()
+                    if (!openMapsApp(context, query)) Toast.makeText(context, R.string.place_no_maps_app, Toast.LENGTH_LONG).show()
+                },
+                onAdd = { place -> close(); vm.addPlace(place) },
                 onDismiss = close,
             )
             NoteDialog.SHARE -> ShareNoteDialog(
@@ -455,6 +466,7 @@ private val ToolbarEntries = listOf(
     ToolbarEntry(NewBlockType.IMAGE, Icons.Outlined.Image, R.string.block_image),
     ToolbarEntry(NewBlockType.TABLE, Icons.Outlined.TableChart, R.string.block_table),
     ToolbarEntry(NewBlockType.FILE, Icons.Outlined.AttachFile, R.string.block_file),
+    ToolbarEntry(NewBlockType.LOCATION, Icons.Outlined.Place, R.string.block_location),
 )
 
 /** Inserts a new block after the one being edited. */
@@ -467,7 +479,8 @@ private fun EditToolbar(onAdd: (NewBlockType) -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ToolbarEntries.forEach { entry ->
-                IconButton(onClick = { onAdd(entry.type) }) {
+                // 44dp each, so that all eight fit on narrow phones too.
+                IconButton(onClick = { onAdd(entry.type) }, modifier = Modifier.size(44.dp)) {
                     Icon(entry.icon, contentDescription = stringResource(entry.label))
                 }
             }

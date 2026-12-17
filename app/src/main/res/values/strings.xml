@@ -277,4 +277,22 @@
     <string name="reminder_main_set">Show first in the note</string>
     <string name="reminder_main_unset">Stop showing first</string>
     <string name="reminder_main_hint">Tap the pin to choose the reminder shown in the note; without one, the next one due is shown.</string>
+    <!-- Places -->
+    <string name="block_location">Location</string>
+    <string name="place_add">Add a location</string>
+    <string name="place_add_hint">Search the place in your maps app, then tap Share and choose NoteNest: it will be added to this note. Or paste the link of a place.</string>
+    <string name="place_query">Place to search, or link</string>
+    <string name="place_paste">Paste</string>
+    <string name="place_link_found">Place found: %1$s</string>
+    <string name="place_add_confirm">Add</string>
+    <string name="place_search_in_maps">Search in Maps</string>
+    <string name="place_no_maps_app">No maps app found on this phone.</string>
+    <string name="place_cannot_open">No app can open this place.</string>
+    <string name="place_default_name">Location</string>
+    <string name="place_name">Place name</string>
+    <string name="place_open">Open in Maps</string>
+    <string name="place_not_found">NoteNest adds places to notes: no link to a place was found in what was shared.</string>
+    <string name="place_choose_note">Add the place to…</string>
+    <string name="place_new_note">New note</string>
+    <string name="place_search_notes">Search notes</string>
 </resources>

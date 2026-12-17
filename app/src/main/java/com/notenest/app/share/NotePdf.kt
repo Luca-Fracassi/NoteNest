@@ -27,6 +27,7 @@ import com.notenest.app.model.ChecklistBlock
 import com.notenest.app.model.FileBlock
 import com.notenest.app.model.ImageBlock
 import com.notenest.app.model.ListBlock
+import com.notenest.app.model.LocationBlock
 import com.notenest.app.model.TableBlock
 import com.notenest.app.model.TextBlock
 import java.io.ByteArrayOutputStream
@@ -85,6 +86,7 @@ class NotePdf(
                     is ChecklistBlock -> drawChecklist(block)
                     is TableBlock -> drawTable(block)
                     is ImageBlock -> drawImage(block, ++imageNumber)
+                    is LocationBlock -> drawPlace(block)
                     is FileBlock -> {
                         val paint = textPaint(bodySize).apply { color = mutedColor; typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC) }
                         drawLayout(layout("${labels.attachment}: ${block.name}", paint, contentWidth), margin)
@@ -243,6 +245,27 @@ class NotePdf(
             drawLayout(layout(spanned(listOf(RichRun(item.text.trim()))), paint, contentWidth - indent), margin + indent) { c, baseline ->
                 c.drawText(marker, margin + 2f, baseline, paint)
             }
+        }
+    }
+
+    /** A pin, then the place's name as a link and its address under it. */
+    private fun drawPlace(block: LocationBlock) {
+        val indent = 16f
+        val runs = mutableListOf(RichRun(block.name.trim().ifEmpty { labels.place }, href = block.url))
+        if (block.address.isNotBlank()) {
+            runs += RichRun("\n")
+            runs += RichRun(block.address.trim(), color = mutedColor, sizeSp = 13f)
+        }
+        drawLayout(layout(spanned(runs), textPaint(bodySize), contentWidth - indent), margin + indent) { c, baseline ->
+            val cx = margin + 5f
+            val cy = baseline - 6f
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = linkColor }
+            val pin = android.graphics.Path().apply {
+                addCircle(cx, cy, 4.2f, android.graphics.Path.Direction.CW)
+                moveTo(cx - 3.6f, cy + 2.2f); lineTo(cx, cy + 8f); lineTo(cx + 3.6f, cy + 2.2f); close()
+            }
+            c.drawPath(pin, paint)
+            c.drawCircle(cx, cy, 1.6f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
         }
     }
 

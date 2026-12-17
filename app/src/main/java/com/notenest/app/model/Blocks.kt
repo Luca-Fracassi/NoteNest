@@ -77,6 +77,19 @@ data class FileBlock(
     val size: Long,
 ) : Block
 
+/**
+ * A place, picked in a maps app (shared to NoteNest) or pasted as a link: [name] is shown as a link that
+ * opens [url] in the maps app. [name] may be empty when the maps app didn't send one.
+ */
+@Serializable
+@SerialName("location")
+data class LocationBlock(
+    override val id: String = newId(),
+    val name: String = "",
+    val address: String = "",
+    val url: String,
+) : Block
+
 @Serializable
 data class ListItem(
     val id: String = newId(),
@@ -110,7 +123,7 @@ fun Block.isBlank(): Boolean = when (this) {
     is ListBlock -> items.all { it.text.isBlank() }
     is ChecklistBlock -> items.all { it.text.isBlank() }
     is TableBlock -> rows.all { row -> row.all { it.isBlank() } }
-    is ImageBlock, is FileBlock -> false
+    is ImageBlock, is FileBlock, is LocationBlock -> false
 }
 
 fun Block.filePaths(): List<String> = when (this) {

@@ -42,5 +42,6 @@ class AppContainer(context: Context) {
     val reminders = ReminderScheduler(context)
     val settings = SettingsStore(context)
     val calendar = CalendarSync(context)
+    val places = com.notenest.app.place.PlaceInbox(context)
     val repository = NoteRepository(AppDatabase.create(context), storage, reminders, calendar) { settings.calendarId.value }
 }

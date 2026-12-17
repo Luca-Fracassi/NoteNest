@@ -25,6 +25,7 @@ import com.notenest.app.model.FileBlock
 import com.notenest.app.model.ImageBlock
 import com.notenest.app.model.ListBlock
 import com.notenest.app.model.ListItem
+import com.notenest.app.model.SharedPlace
 import com.notenest.app.model.TableBlock
 import com.notenest.app.model.TextBlock
 import com.notenest.app.model.isBlank
@@ -33,6 +34,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -41,7 +43,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
 
-enum class NewBlockType { TEXT, BULLETS, NUMBERED, CHECKLIST, IMAGE, TABLE, FILE }
+enum class NewBlockType { TEXT, BULLETS, NUMBERED, CHECKLIST, IMAGE, TABLE, FILE, LOCATION }
 
 data class NoteUi(val note: NoteEntity, val tags: List<TagEntity>, val blocks: List<Block>, val reminders: List<ReminderEntity>)
 
@@ -339,7 +341,7 @@ class NoteViewModel(
             NewBlockType.NUMBERED -> ListBlock(ordered = true)
             NewBlockType.CHECKLIST -> ChecklistBlock()
             NewBlockType.TABLE -> TableBlock()
-            NewBlockType.IMAGE, NewBlockType.FILE -> return // need a picker, see addImages / addFiles
+            NewBlockType.IMAGE, NewBlockType.FILE, NewBlockType.LOCATION -> return // need a picker, see addImages / addFiles / addPlace
         }
         insertBlock(block)
         focusRequest = block.focusTarget()
@@ -549,6 +551,36 @@ class NoteViewModel(
 
     fun fileFor(path: String): File = storage.file(path)
     fun uriFor(path: String): Uri = storage.uriFor(path)
+
+    // --- Places ------------------------------------------------------------------
+
+    /** The next place shared to NoteNest goes to this note (the user is about to pick one in a maps app). */
+    fun expectPlace() {
+        save()
+        container.places.expectFor(noteId)
+    }
+
+    /** Adds a place: to the draft while editing (it can be undone), else straight to the saved note. */
+    fun addPlace(place: SharedPlace) {
+        if (isEditing) {
+            insertBlock(place.toBlock())
+            return
+        }
+        val loaded = state.value as? NoteState.Loaded ?: return
+        viewModelScope.launch { repo.saveNote(noteId, loaded.ui.note.title, loaded.ui.blocks + place.toBlock()) }
+    }
+
+    // Last in the class, so that everything it uses is initialised: places shared from a maps app for
+    // this note are added as soon as the note is loaded.
+    init {
+        viewModelScope.launch {
+            container.places.pending.collect { pending ->
+                if (pending?.noteId != noteId) return@collect
+                if (state.first { it !is NoteState.Loading } !is NoteState.Loaded) return@collect
+                container.places.take(noteId)?.let(::addPlace)
+            }
+        }
+    }
 }
 
 // --- Helpers working on list-like blocks -------------------------------------

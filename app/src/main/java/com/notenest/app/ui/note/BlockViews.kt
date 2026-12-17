@@ -57,6 +57,7 @@ import com.notenest.app.model.Block
 import com.notenest.app.model.ChecklistBlock
 import com.notenest.app.model.FileBlock
 import com.notenest.app.model.ImageBlock
+import com.notenest.app.model.LocationBlock
 import com.notenest.app.model.ListBlock
 import com.notenest.app.model.TableBlock
 import com.notenest.app.model.TextBlock
@@ -136,6 +137,7 @@ fun BlockView(
         }
         is TableBlock -> TableView(block)
         is FileBlock -> FileCard(block, onClick = { onFileClick(block) })
+        is LocationBlock -> PlaceView(block)
     }
 }
 
