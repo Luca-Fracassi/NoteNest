@@ -1,5 +1,8 @@
 package com.notenest.app.ui.note
 
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.filled.HorizontalSplit
 import androidx.compose.foundation.background
@@ -150,9 +153,14 @@ fun RichTextView(html: String) {
 @Composable
 fun TextFormatBar(state: RichTextState, onLink: () -> Unit, onToList: (NewBlockType) -> Unit, onSplit: () -> Unit) {
     val current = state.currentSpanStyle
+    // The buttons share the width of the screen (36–44dp each), so all of them fit on most phones;
+    // on very narrow ones the bar still scrolls.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val buttonSize = ((maxWidth - 4.dp) / FormatButtonCount).coerceIn(36.dp, 44.dp)
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+      CompositionLocalProvider(LocalFormatButtonSize provides buttonSize) {
         Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SizeMenu(state)
@@ -195,10 +203,19 @@ fun TextFormatBar(state: RichTextState, onLink: () -> Unit, onToList: (NewBlockT
             FormatToggle(Icons.Filled.InsertLink, R.string.format_link, state.isLink, onClick = onLink)
             ToListMenu(onToList)
             // Splits the block at the cursor, e.g. to put an image or a table in between.
-            IconButton(onClick = onSplit) { Icon(Icons.Filled.HorizontalSplit, stringResource(R.string.split_text_here)) }
+            IconButton(onClick = onSplit, modifier = Modifier.size(buttonSize)) {
+                Icon(Icons.Filled.HorizontalSplit, stringResource(R.string.split_text_here), Modifier.size(FormatIconSize))
+            }
         }
+      }
+    }
     }
 }
+
+/** Buttons in the formatting bar: size, bold, italic, underline, strikethrough, 2 colours, link, list, split. */
+private const val FormatButtonCount = 10
+private val FormatIconSize = 22.dp
+private val LocalFormatButtonSize = compositionLocalOf { 44.dp }
 
 @Composable
 private fun FormatToggle(icon: ImageVector, labelRes: Int, checked: Boolean, onClick: () -> Unit) {
@@ -206,11 +223,12 @@ private fun FormatToggle(icon: ImageVector, labelRes: Int, checked: Boolean, onC
     IconToggleButton(
         checked = checked,
         onCheckedChange = { onClick() },
+        modifier = Modifier.size(LocalFormatButtonSize.current),
         colors = IconButtonDefaults.iconToggleButtonColors(
             checkedContainerColor = colors.secondaryContainer,
             checkedContentColor = colors.onSecondaryContainer,
         ),
-    ) { Icon(icon, contentDescription = stringResource(labelRes)) }
+    ) { Icon(icon, contentDescription = stringResource(labelRes), modifier = Modifier.size(FormatIconSize)) }
 }
 
 /** Turns the selected lines into a bulleted, numbered or to-do list. */
